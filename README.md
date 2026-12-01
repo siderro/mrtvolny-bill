@@ -2,6 +2,8 @@
 
 3D hororová stealth hra v prohlížeči (Three.js, jeden HTML soubor).
 
+**Hru vymyslel a vytvořil Olaf.**
+
 **Hrát:** https://siderro.github.io/mrtvolny-bill/
 
 Bill měl obří vilu na kraji města. Měl. Je prokletý, má zašité oči a vidí jen skrz drahokam na klobouku.
