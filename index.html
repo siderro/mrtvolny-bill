@@ -53,6 +53,7 @@
   #win h1 { color: #e6d28a; text-shadow: 0 0 18px #765, 4px 4px 0 #000; }
   #win { background: rgba(20,14,4,.75); }
 </style>
+<script data-goatcounter="https://siderro.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 <script type="importmap">
   { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
 </script>
@@ -137,6 +138,25 @@ import * as THREE from 'three';
 const DEBUG = new URLSearchParams(location.search).has('debug');
 
 // ===================================================================
+// MĚŘENÍ (GoatCounter, bez cookies) — viz docs/kpi.md
+// Posílá se jen název události, nikdy osobní data.
+// ===================================================================
+const sentOnce = new Set();
+function track(path, title) {
+  if (DEBUG) return;
+  try { window.goatcounter?.count?.({ path, title: title || path, event: true }); } catch (e) { /* měření nesmí rozbít hru */ }
+}
+function trackOnce(key, path, title) {
+  if (sentOnce.has(key)) return;
+  sentOnce.add(key);
+  try {
+    if (sessionStorage.getItem('gc:' + key)) return;
+    sessionStorage.setItem('gc:' + key, '1');
+  } catch (e) { /* soukromé okno: stačí Set v paměti */ }
+  track(path, title);
+}
+
+// ===================================================================
 // MAPA
 // # zeď  . podlaha  D průchod  P start hráče  i možné místo předmětu  n vzkaz
 // c linka  M linka s mixérem  T stůl  b knihovna  B postel  K skříň (úkryt)
@@ -177,6 +197,7 @@ const cellAt = (c, r) => (r < 0 || r >= H || c < 0 || c >= W) ? '#' : MAP[r][c];
 const isSolid = (c, r) => SOLID.has(cellAt(c, r));
 const toCell = v => Math.round(v / CELL);
 
+const NOTE_SLUGS = { '7,4': 'kuchyn', '22,4': 'knihovna', '29,2': 'loznice', '14,13': 'hala' };
 const NOTES = {
   '7,4': 'Recept na Billa (babička Billová, 1987):<br><br>ŠUMÁK + LIMČA + TATARKA.<br>Všechno na mixér. Pak to do něj nalít.<br><br>Kletbu z očí to smyje. Snad.',
   '22,4': 'Když uvidí limču, je konec světa. Sedne si a pije a pije.<br><br>Zatímco pije, drahokam zhasne. Je slepý jako krtek.<br><br>Hoď mu ji. A pak rychle.',
@@ -1131,6 +1152,7 @@ function hideIn(w) {
   flashlight.visible = false;
   document.getElementById('hideOverlay').style.display = 'block';
   SFX.wardrobe();
+  trackOnce('skrin', 'skrin');
 }
 function leaveHiding() {
   const h = player.hidden; if (!h) return;
@@ -1143,6 +1165,7 @@ function leaveHiding() {
 function throwLimca() {
   if (state !== 'play' || player.hidden || player.inv.limca <= 0) return;
   player.inv.limca--;
+  trackOnce('limca-hod', 'limca-hod');
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
   const it = spawnItem('limca', 0, 0, { thrown: true, resting: false });
   it.mesh.position.copy(camera.position).addScaledVector(dir, .4); it.mesh.position.y -= .2;
@@ -1217,6 +1240,7 @@ function pickUp(it) {
   if (it.type === 'limca') player.inv.limca++;
   else player.inv[it.type] = true;
   removeItem(it); SFX.pickup();
+  trackOnce('predmet-' + it.type, 'predmet-' + it.type);
   const n = { limca: 'Limča! Bill ji zbožňuje.', sumak: 'Šumák. Pořád to šumí.', tatarka: 'Tatarka. Kdo to sakra dává do léku?' };
   showMsg(n[it.type] || '', 2);
 }
@@ -1244,11 +1268,14 @@ function updateMixer(dt) {
     mixer.stage = 'done'; mixer.liquid.material.color.setHex(0x40ff60); mixer.liquid.material.emissive.setHex(0x20a030);
     mixer.group.position.x = Math.round((mixer.group.position.x - .25) / CELL) * CELL + .25;
     SFX.ding();
+    trackOnce('lek-hotovy', 'lek-hotovy');
   }
 }
 function openNote(n) {
   document.getElementById('noteText').innerHTML = n.text;
   showScreen('note'); state = 'note'; SFX.pickup();
+  const slug = NOTE_SLUGS[`${n.c},${n.r}`] || 'jiny';
+  trackOnce('vzkaz-' + slug, 'vzkaz-' + slug);
 }
 function closeNote() { showScreen(null); state = 'play'; }
 
@@ -1279,6 +1306,7 @@ function caught(reason) {
   bill.arms[0].rotation.x = -1.6; bill.arms[1].rotation.x = -1.6;
   setGemColor(0xff0000, 1.5);
   SFX.scream();
+  track('bill-chytil');
   setPrompt('');
 }
 function updateCaught(dt) {
@@ -1305,6 +1333,7 @@ function giveCure() {
   bill.faceMat.map = FACE_CURED; bill.faceMat.needsUpdate = true;
   bill.yaw = Math.atan2(player.pos.x - bill.pos.x, player.pos.z - bill.pos.z);
   SFX.win(); setPrompt('');
+  track('bill-vylecen');
 }
 function updateWon(dt) {
   wonT += dt;
@@ -1419,10 +1448,10 @@ let state = 'title', time = 0;
 function lock() { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
 
 $('title').addEventListener('click', () => { initAudio(); showScreen('intro'); state = 'intro'; });
-$('intro').addEventListener('click', () => { newRun(); state = 'play'; showScreen(null); hud(true); lock(); showMsg('Najdi šumák, limču a tatarku.', 3); });
+$('intro').addEventListener('click', () => { trackOnce('hra-start', 'hra-start'); newRun(); state = 'play'; showScreen(null); hud(true); lock(); showMsg('Najdi šumák, limču a tatarku.', 3); });
 $('pause').addEventListener('click', () => lock());
 $('note').addEventListener('click', () => { if (state === 'note') closeNote(); });
-for (const id of ['lose', 'win']) $(id).addEventListener('click', () => { newRun(); state = 'play'; showScreen(null); hud(true); lock(); });
+for (const id of ['lose', 'win']) $(id).addEventListener('click', () => { trackOnce('nova-hra', 'nova-hra'); newRun(); state = 'play'; showScreen(null); hud(true); lock(); });
 
 let pausedFrom = 'play';
 document.addEventListener('pointerlockchange', () => {
