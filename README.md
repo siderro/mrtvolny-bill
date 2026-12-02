@@ -4,7 +4,7 @@
 
 **Hru vymyslel a vytvořil Olaf.**
 
-**Hrát:** https://siderro.github.io/mrtvolny-bill/
+**Hrát:** https://mrtvolnybill.cz
 
 Bill měl obří vilu na kraji města. Měl. Je prokletý, má zašité oči a vidí jen skrz drahokam na klobouku.
 Sežeň **šumák**, **limču** a **tatarku**, dej je na **mixér** a hotový lék mu podej. Nenech se chytit.
