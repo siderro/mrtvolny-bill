@@ -2,8 +2,8 @@
 
 Návštěvnost měříme přes [GoatCounter](https://www.goatcounter.com): bez cookies, bez IP adres, bez cookie lišty.
 
-- Dashboard: https://siderro.goatcounter.com
-- Skript: `<head>` v `index.html` (`https://gc.zgo.at/count.js`, počítá na `https://siderro.goatcounter.com/count`)
+- Dashboard: https://mrtvolnybill.goatcounter.com (samostatný web pod účtem `siderro`, od 2. 12. 2026)
+- Skript: `<head>` v `index.html` (`https://gc.zgo.at/count.js`, počítá na `https://mrtvolnybill.goatcounter.com/count`)
 - Helpery `track` / `trackOnce`: sekce „MĚŘENÍ“ na začátku modulu v `index.html`
 - Před `count.js` je `window.goatcounter = { path: () => location.pathname }`, aby UTM parametry nevznikaly jako samostatné stránky. Kampaň GoatCounter čte zvlášť z query.
 - Zobrazení stránky počítá `count.js` sám. Hra je jedna stránka bez routování a bez odkazů, takže se nepočítají přechody ani kliky.
@@ -51,10 +51,10 @@ Příklady:
 - QR kód ve škole: `https://mrtvolnybill.cz/?utm_source=skola&utm_medium=qr&utm_campaign=spoluzaci`
 
 ## API
-Token jen pro čtení (User → API → „Read statistics“) je uložený mimo repo v `~/.config/mrtvolnybill/tokens.env`:
+Token jen pro čtení (User → API → „Read statistics“) patří uživateli, takže platí pro všechny weby účtu. Je uložený mimo repo v `~/.config/mrtvolnybill/tokens.env`:
 
 ```
-GOATCOUNTER_CODE=siderro
+GOATCOUNTER_CODE=mrtvolnybill
 GOATCOUNTER_TOKEN=...
 ```
 
@@ -68,4 +68,4 @@ curl -H "Authorization: Bearer $GOATCOUNTER_TOKEN" \
 
 Další endpointy: `/api/v0/stats/hits` (stránky a události; zde funguje i formát s časem), `/api/v0/stats/toprefs` (odkud lidé přišli, UTM kampaně).
 
-> Pozor: účet `siderro` měří i jiný web (rodinnevstupne), takže zobrazení `/` a celkové součty jsou společné. Pro čistá čísla hry sleduj události (`hra-start` atd.), nebo hře v GoatCounteru založ samostatný web.
+> Historie: 1.–2. 12. 2026 se hra počítala do webu `siderro`, sdíleného s rodinnevstupne. Těch pár (převážně testovacích) dat zůstalo tam; od 2. 12. má hra vlastní web `mrtvolnybill`.
