@@ -5,6 +5,7 @@ Návštěvnost měříme přes [GoatCounter](https://www.goatcounter.com): bez c
 - Dashboard: https://siderro.goatcounter.com
 - Skript: `<head>` v `index.html` (`https://gc.zgo.at/count.js`, počítá na `https://siderro.goatcounter.com/count`)
 - Helpery `track` / `trackOnce`: sekce „MĚŘENÍ“ na začátku modulu v `index.html`
+- Před `count.js` je `window.goatcounter = { path: () => location.pathname }`, aby UTM parametry nevznikaly jako samostatné stránky. Kampaň GoatCounter čte zvlášť z query.
 - Zobrazení stránky počítá `count.js` sám. Hra je jedna stránka bez routování a bez odkazů, takže se nepočítají přechody ani kliky.
 - Na `localhost` GoatCounter nepočítá. S `?debug` v URL se neodesílají ani události.
 
