@@ -58,12 +58,14 @@ GOATCOUNTER_CODE=siderro
 GOATCOUNTER_TOKEN=...
 ```
 
-Volání (časy v UTC):
+Volání (časy v UTC; `stats/total` bere jen datum `YYYY-MM-DD`, s časem vrací chybu):
 
 ```
 source ~/.config/mrtvolnybill/tokens.env
 curl -H "Authorization: Bearer $GOATCOUNTER_TOKEN" \
-  "https://$GOATCOUNTER_CODE.goatcounter.com/api/v0/stats/total?start=2026-12-01T00:00:00Z&end=2026-12-31T00:00:00Z"
+  "https://$GOATCOUNTER_CODE.goatcounter.com/api/v0/stats/total?start=2026-12-01&end=2026-12-31"
 ```
 
-Další endpointy: `/api/v0/stats/hits` (stránky a události), `/api/v0/stats/toprefs` (odkud lidé přišli, UTM kampaně).
+Další endpointy: `/api/v0/stats/hits` (stránky a události; zde funguje i formát s časem), `/api/v0/stats/toprefs` (odkud lidé přišli, UTM kampaně).
+
+> Pozor: účet `siderro` měří i jiný web (rodinnevstupne), takže zobrazení `/` a celkové součty jsou společné. Pro čistá čísla hry sleduj události (`hra-start` atd.), nebo hře v GoatCounteru založ samostatný web.
