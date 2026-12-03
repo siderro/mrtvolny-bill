@@ -30,6 +30,17 @@
   #eyeBar { width: 140px; height: 5px; margin: 4px auto 0; background: rgba(0,0,0,.6); border: 1px solid #3a3328; }
   #eyeFill { height: 100%; width: 0; background: #d8b040; }
   #debug { position: absolute; right: 16px; bottom: 16px; font-size: 12px; color: #7f7; text-align: right; white-space: pre; }
+  #slot-klic.have { color: #8dff9a; border-color: #3c9a48; }
+  #curseBox { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); text-align: center; font-size: 13px; letter-spacing: 2px; color: #d9a0ff; display: none; }
+  #curseBar { width: 200px; height: 7px; margin: 4px auto 0; background: rgba(0,0,0,.6); border: 1px solid #4a2a5a; }
+  #curseFill { height: 100%; width: 0; background: #b040ff; }
+  #curseHint { margin-top: 6px; font-size: 16px; color: #f0d0ff; animation: blink .5s infinite; }
+  #nmTag { position: absolute; right: 16px; top: 16px; font-size: 13px; letter-spacing: 2px; color: #ff4040; display: none; text-shadow: 0 0 6px #600; }
+  #curse { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120,0,180,0) 25%, rgba(110,0,170,.85) 100%); }
+  #nightmare { position: fixed; inset: 0; pointer-events: none; display: none; background: radial-gradient(ellipse at center, rgba(60,0,0,0) 30%, rgba(40,0,10,.95) 100%); mix-blend-mode: multiply; }
+  #map { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-.6deg); display: none; pointer-events: none; box-shadow: 0 0 40px #000; max-width: calc(100% - 32px); }
+  .chbtn { display: inline-block; margin-top: 18px; padding: 8px 16px; border: 2px solid #6a3a8a; color: #d9a0ff; font-size: 16px; letter-spacing: 2px; background: rgba(40,10,60,.6); }
+  .chbtn:hover { background: rgba(80,20,110,.8); }
 
   .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: 24px 16px; box-sizing: border-box; background: rgba(0,0,0,.82); cursor: pointer; }
@@ -65,17 +76,17 @@
 <div id="hideOverlay"></div>
 <div id="vignette"></div>
 <div id="flash"></div>
+<div id="curse"></div>
+<div id="nightmare"></div>
+<canvas id="map"></canvas>
 
 <div id="hud">
   <div id="crosshair"></div>
-  <div id="inv">
-    <div class="slot" id="slot-sumak">ŠUMÁK</div>
-    <div class="slot" id="slot-limca">LIMČA ×0</div>
-    <div class="slot" id="slot-tatarka">TATARKA</div>
-    <div class="slot" id="slot-cure">LÉK</div>
-  </div>
+  <div id="inv"></div>
   <div id="objective"></div>
   <div id="eye"><span id="eyeText">👁</span><div id="eyeBar"><div id="eyeFill"></div></div></div>
+  <div id="curseBox">KLETBA<div id="curseBar"><div id="curseFill"></div></div><div id="curseHint">MAČKEJ MEZERNÍK!</div></div>
+  <div id="nmTag">☠ NIGHTMARE</div>
   <div id="prompt"></div>
   <div id="msg"></div>
   <div id="stamina"><div id="staminaFill"></div></div>
@@ -92,6 +103,7 @@
     Hraj se sluchátky.
   </div>
   <div class="blink">KLIKNI PRO START</div>
+  <div class="chbtn" id="chapterBtn" style="display:none"></div>
   <div class="credit">Hru vymyslel a vytvořil <b>Olaf</b></div>
 </div>
 
@@ -118,25 +130,33 @@
 </div>
 
 <div class="screen" id="lose">
-  <h1>Bill tě dostal</h1>
+  <h1 id="loseTitle">Bill tě dostal</h1>
   <div class="sub" id="loseText">Drahokam nikdy nespí.</div>
   <div class="blink">KLIKNI PRO NOVOU HRU</div>
 </div>
 
 <div class="screen" id="win">
-  <h1>Bill je vyléčen</h1>
-  <div class="story" style="text-align:center">
+  <h1 id="winTitle">Bill je vyléčen</h1>
+  <div class="story" style="text-align:center" id="winText">
     Stehy povolily. Bill po letech otevřel oči a podíval se přímo na tebe.<br>
-    „I… C… U,“ zašeptal. „Konečně tě vidím. Díky. Máš ještě limču?“
+    „I… C… U,“ zašeptal. „Konečně tě vidím. Díky. Máš ještě limču?“<br><br>
+    Pak ztišil hlas. „Ale ten, kdo mě proklel, pořád sedí dole ve sklepě…“
   </div>
   <div class="sub">Hru vymyslel a vytvořil Olaf.</div>
-  <div class="blink">KLIKNI PRO NOVOU HRU</div>
+  <div class="blink" id="winNext">KLIKNI PRO KAPITOLU 2</div>
 </div>
 
 <script type="module">
 import * as THREE from 'three';
 
-const DEBUG = new URLSearchParams(location.search).has('debug');
+const PARAMS = new URLSearchParams(location.search);
+const DEBUG = PARAMS.has('debug');
+// Kapitola se volí při načtení stránky (?kapitola=2), každá má vlastní mapu i scénu.
+const CHAPTER = PARAMS.get('kapitola') === '2' ? 2 : 1;
+const CH2 = CHAPTER === 2;
+const chapterUrl = n => '?' + (n === 2 ? 'kapitola=2' : '') + (DEBUG ? (n === 2 ? '&' : '') + 'debug' : '');
+let unlocked2 = false;
+try { unlocked2 = localStorage.getItem('mb:kapitola2') === '1'; } catch (e) { /* bez úložiště */ }
 
 // ===================================================================
 // MĚŘENÍ (GoatCounter, bez cookies) — viz docs/kpi.md
@@ -162,8 +182,9 @@ function trackOnce(key, path, title) {
 // # zeď  . podlaha  D průchod  P start hráče  i možné místo předmětu  n vzkaz
 // c linka  M linka s mixérem  T stůl  b knihovna  B postel  K skříň (úkryt)
 // S gauč  t vana  p regál  F krb  R lednice  x bedny
+// Kapitola 2 navíc: W ponk  g mříže kotce  O dvířka kotce  H pes  Z Zrzek  C kotel  A oltář
 // ===================================================================
-const MAP = [
+const MAP1 = [
   '################################',
   '#ccc..i.#......i.#bbbbbb#K....K#',
   '#.......#..TTTT..#......#....n.#',
@@ -189,36 +210,88 @@ const MAP = [
   '############........#..........#',
   '################################',
 ];
+// Sklep pod vilou: Zrzkovo doupě, kotec se psem, dílna s ponkem. Dvakrát větší než vila.
+const MAP2 = [
+  '##############################################',
+  '#bbbb........K#.........ppp.#.x.............K#',
+  '#b........C...#.xxx.........#..ggggggggg.....#',
+  '#.............#.............#..g.......g..n..#',
+  '#.....AA......D............K#..g...H...g.....#',
+  '#.i...........#.....i.......#..g.......g.....#',
+  '#......Z...C..#.............#..ggggOgggg.....#',
+  '#.............#.......n.....D................#',
+  '#..n........i.#.xx........i.#..............i.#',
+  '#K............#K............#K...............#',
+  '######D##############D###############D########',
+  '#K..........................i................#',
+  '#...........................................K#',
+  '######D##############DD###############D#######',
+  '#WW..pp....K#K..................#..pp.......K#',
+  '#W..........#.................i.#............#',
+  '#...........#...#...#...#...#...#.......xx...#',
+  '#........n..#.........i.........D.......xx...#',
+  '#...........D...................#............#',
+  '#...i.......#...#...#...#...#...#...i........#',
+  '#...........#.i.................#..........i.#',
+  '#.........K.#..................K#K...........#',
+  '######D###############D################D######',
+  '#K............i..............................#',
+  '#...........................................K#',
+  '########D#############DD#############D########',
+  '#..............K#...........K#K..............#',
+  '#..xx........i..#..x.........#..p..p..p..p...#',
+  '#..xx...........#.........i..#....i..........#',
+  '#......i........D............D...............#',
+  '#.........xx....#............#..p..p..p..p...#',
+  '#.n.......xx....#.....P......#...............#',
+  '#K..............#K...........#........i.....K#',
+  '##############################################',
+];
+const MAP = CH2 ? MAP2 : MAP1;
 const H = MAP.length, W = MAP[0].length;
 const CELL = 2.5, WALL_H = 3.0;
-const SOLID = new Set('#cMTbBKStpFRx');
+const SOLID = new Set('#cMTbBKStpFRxWgOCA');
 const SIGHT_BLOCK = new Set('#bKRp');
+const openCells = new Set();     // "c,r" průchozí navzdory mapě (otevřený kotec)
 
 const cellAt = (c, r) => (r < 0 || r >= H || c < 0 || c >= W) ? '#' : MAP[r][c];
-const isSolid = (c, r) => SOLID.has(cellAt(c, r));
+const isSolid = (c, r) => SOLID.has(cellAt(c, r)) && !openCells.has(c + ',' + r);
 const toCell = v => Math.round(v / CELL);
 
-const NOTE_SLUGS = { '7,4': 'kuchyn', '22,4': 'knihovna', '29,2': 'loznice', '14,13': 'hala' };
-const NOTES = {
+const NOTE_SLUGS = CH2
+  ? { '3,8': 'doupe', '22,7': 'sklad', '42,3': 'kotec', '9,17': 'dilna', '2,31': 'sklep' }
+  : { '7,4': 'kuchyn', '22,4': 'knihovna', '29,2': 'loznice', '14,13': 'hala' };
+const NOTES = CH2 ? {
+  '3,8': 'Deník Zrzka čaroděje:<br><br>Billa jsem proklel, protože mi nedal napít limči. Ať je slepý navždy!<br><br>Kdo mi vleze do sklepa, toho proklenu taky. Bude můj otrok.',
+  '22,7': 'Klíč od kotce jsem zlomil na dvě půlky a schoval je po sklepě. Toho čokla už nikdo nikdy nepustí.<br><br>— Z.',
+  '42,3': 'BÍLÝ NĚMECKÝ OVČÁK.<br>NEKRMIT. NEPOUŠTĚT.<br><br>Kouše všechno, co se hýbe. A úplně nejvíc nesnáší zrzky.<br><br>Když ho pustíš, zalez do skříně a nevylézej.',
+  '9,17': 'Lepidlo na ponku drží úplně všechno. I zlomený klíč.<br><br>Obě půlky + lepidlo, a na ponku je slep.',
+  '2,31': 'Když tě Zrzek začne proklínat, zfialoví ti oči a hlava se ti točí.<br><br>NEPODLEHNI. Mačkej MEZERNÍK a uteč mu z dohledu. Nejlíp do skříně.',
+} : {
   '7,4': 'Recept na Billa (babička Billová, 1987):<br><br>ŠUMÁK + LIMČA + TATARKA.<br>Všechno na mixér. Pak to do něj nalít.<br><br>Kletbu z očí to smyje. Snad.',
   '22,4': 'Když uvidí limču, je konec světa. Sedne si a pije a pije.<br><br>Zatímco pije, drahokam zhasne. Je slepý jako krtek.<br><br>Hoď mu ji. A pak rychle.',
   '29,2': 'I C U.<br>I C U.<br>I SEE YOU.<br><br>Napsal si to na košili sám, aby nezapomněl, že pořád ještě vidí.',
   '14,13': 'Nevidí očima, ty má zašité. Vidí skrz ten kámen na klobouku.<br><br>Nelez mu do světla. Baterka ho láká. Když se plížíš potmě, přehlédne tě.<br><br>Ve skříních se dá schovat, jen tě nesmí vidět, jak do ní lezeš.',
 };
-const PATROL = [[4,4],[12,5],[21,3],[28,3],[8,8],[20,9],[28,8],[6,14],[15,14],[23,12],[28,12],[25,21],[15,19]];
+const PATROL = CH2
+  ? [[7,7],[20,4],[24,8],[42,7],[10,11],[30,12],[6,17],[22,15],[27,20],[38,18],[12,23],[34,24],[8,28],[23,28],[36,31]]
+  : [[4,4],[12,5],[21,3],[28,3],[8,8],[20,9],[28,8],[6,14],[15,14],[23,12],[28,12],[25,21],[15,19]];
 const ITEM_SPOTS = [];
 const NOTE_SPOTS = [];
-let PLAYER_START = [15, 21];
+let PLAYER_START = [15, 21], ZRZEK_START = [7, 6], DOG_START = [35, 4];
 for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
   const ch = MAP[r][c];
   if (ch === 'i') ITEM_SPOTS.push([c, r]);
   if (ch === 'n') NOTE_SPOTS.push([c, r]);
   if (ch === 'P') PLAYER_START = [c, r];
+  if (ch === 'Z') ZRZEK_START = [c, r];
+  if (ch === 'H') DOG_START = [c, r];
 }
 const FRIDGE_SPOT = [22, 17];
 const BILL_START = [27, 3];
 
 function floorType(c, r) {
+  if (CH2) return c <= 13 && r <= 9 ? 'wood' : 'concrete';
   if (c >= 1 && c <= 7 && r >= 1 && r <= 6) return 'tile';
   if (c >= 21 && c <= 25 && r >= 11 && r <= 15) return 'tile';
   if ((c >= 21 && r >= 17) || (c >= 27 && r >= 11 && r <= 15)) return 'concrete';
@@ -237,8 +310,9 @@ const RES_SCALE = 0.38;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
-const FOG_DENSITY = 0.06;
-scene.fog = new THREE.FogExp2(0x030303, FOG_DENSITY);
+const FOG_DENSITY = CH2 ? 0.07 : 0.06;
+const FOG_COLOR = CH2 ? 0x07030a : 0x030303;
+scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
 
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 70);
 camera.rotation.order = 'YXZ';
@@ -252,7 +326,8 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const hemi = new THREE.HemisphereLight(0x3a4458, 0x1c120a, 1.4);
+const HEMI_COLOR = CH2 ? 0x3a2458 : 0x3a4458, HEMI_INT = CH2 ? 1.2 : 1.4;
+const hemi = new THREE.HemisphereLight(HEMI_COLOR, CH2 ? 0x160a1c : 0x1c120a, HEMI_INT);
 scene.add(hemi);
 
 // ===================================================================
@@ -417,6 +492,43 @@ const TEX = {
   }),
   pants: canvasTex(16, 16, (g, w, h) => { g.fillStyle = '#1c1c22'; g.fillRect(0, 0, w, h); speckle(g, w, h, 30, ['rgba(255,255,255,.05)']); }),
 };
+// Kapitola 2: textury jen pro sklep (až za těmi z kapitoly 1, aby se nepohnul náhodný vzhled vily)
+const graffiti = (text, size, color = 'rgba(150,20,190,.9)') => canvasTex(128, 64, (g, w, h) => {
+  g.clearRect(0, 0, w, h); g.fillStyle = color; g.font = `bold ${size}px Georgia`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, w / 2, h / 2); g.fillRect(w / 2 - 20, h / 2 + size / 2 - 4, 2, 12); g.fillRect(w / 2 + 14, h / 2 + size / 2 - 4, 2, 9);
+});
+if (CH2) Object.assign(TEX, {
+  // rozškrábaná tapeta: fialový vzor, rýhy po drápech a odchlíplé cáry
+  scratched: canvasTex(64, 80, (g, w, h) => {
+    g.fillStyle = '#2e2034'; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(170,120,190,.2)';
+    for (let y = 4; y < h * .68; y += 12) for (let x = ((y / 12 | 0) % 2) * 8; x < w; x += 16) { g.fillRect(x + 3, y, 2, 7); g.fillRect(x + 1, y + 2, 6, 2); }
+    g.fillStyle = '#1a1016'; g.fillRect(0, h * .7, w, h * .3);
+    g.fillStyle = '#080406'; g.fillRect(0, h * .7, w, 2);
+    speckle(g, w, h, 500, ['rgba(0,0,0,.35)', 'rgba(255,255,255,.04)']);
+    stains(g, w, h, 4, 'rgba(40,10,20,.6)');
+    for (let k = 0; k < 4; k++) {
+      const x0 = trnd() * w, y0 = trnd() * h * .45, len = 16 + trnd() * 26, sl = (trnd() - .5) * .9;
+      for (let j = 0; j < 4; j++) {
+        g.lineWidth = 1.5; g.strokeStyle = 'rgba(8,3,6,.95)';
+        g.beginPath(); g.moveTo(x0 + j * 3, y0); g.lineTo(x0 + j * 3 + sl * len, y0 + len); g.stroke();
+        g.lineWidth = 1; g.strokeStyle = 'rgba(200,170,190,.22)';
+        g.beginPath(); g.moveTo(x0 + j * 3 + 1.5, y0); g.lineTo(x0 + j * 3 + 1.5 + sl * len, y0 + len); g.stroke();
+      }
+    }
+    for (let k = 0; k < 2; k++) {
+      const x = trnd() * w, y = trnd() * h * .5;
+      g.fillStyle = '#4a4038'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 10, y + 3); g.lineTo(x + 6, y + 16); g.lineTo(x - 2, y + 12); g.fill();
+    }
+  }),
+  benchTop: canvasTex(32, 32, (g, w, h) => {
+    g.fillStyle = '#5a3a1c'; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 20; i++) { g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, trnd() * h | 0, w, 1); }
+    stains(g, w, h, 3, 'rgba(10,5,0,.5)');
+  }),
+  graffitiZ: graffiti('OTROK', 40),
+  graffitiP: graffiti('PES KOUŠE', 24, 'rgba(150,10,10,.9)'),
+});
 // Billův obličej: zašité oči / vyléčené oči
 function faceTex(cured) {
   return canvasTex(64, 64, (g, w, h) => {
@@ -454,6 +566,11 @@ const MAT = {
   white: lam({ color: 0xa8a498 }), paper: lam({ map: TEX.paper, emissive: 0x2a2618 }), door: lam({ map: TEX.door }),
   black: lam({ color: 0x0a0a0a }),
 };
+if (CH2) Object.assign(MAT, {
+  scratched: lam({ map: TEX.scratched }), benchTop: lam({ map: TEX.benchTop }),
+  bars: lam({ color: 0x2a2a2e }), brass: lam({ color: 0xc8a040, emissive: 0x302008 }),
+  brew: new THREE.MeshBasicMaterial({ color: 0x9a30ff }), flame: new THREE.MeshBasicMaterial({ color: 0xd070ff }),
+});
 
 // ===================================================================
 // STAVBA VILY
@@ -476,7 +593,8 @@ const tmpM = new THREE.Matrix4();
     }
     if (near) (conc ? cellar : normal).push([c, r]);
   }
-  for (const [list, mat] of [[normal, MAT.wall], [cellar, MAT.concreteWall]]) {
+  for (const [list, mat] of [[normal, CH2 ? MAT.scratched : MAT.wall], [cellar, CH2 ? MAT.scratched : MAT.concreteWall]]) {
+    if (!list.length) continue;
     const im = new THREE.InstancedMesh(box(CELL, WALL_H, CELL), mat, list.length);
     list.forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, WALL_H / 2, r * CELL); im.setMatrixAt(i, tmpM); });
     im.castShadow = true; im.receiveShadow = true; scene.add(im);
@@ -488,6 +606,7 @@ const tmpM = new THREE.Matrix4();
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (MAP[r][c] !== '#') groups[floorType(c, r)].push([c, r]);
   const geo = new THREE.PlaneGeometry(CELL, CELL); geo.rotateX(-Math.PI / 2);
   for (const k in groups) {
+    if (!groups[k].length) continue;
     const im = new THREE.InstancedMesh(geo, MAT[k], groups[k].length);
     groups[k].forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, 0, r * CELL); im.setMatrixAt(i, tmpM); });
     im.receiveShadow = true; scene.add(im);
@@ -500,8 +619,13 @@ let mixer = null;                // { group, liquid, stage, t, pos }
 const wardrobes = [];            // { c, r, pos }
 const notes = [];                // { c, r, pos, text, mesh }
 let frontDoorPos = null;
+const benches = [];              // pozice ponku (kapitola 2)
+const cauldrons = [];            // hladiny lektvaru v kotlích
+let kennelDoor = null;           // { group, c, r, pos, open }
+const barSpots = [];             // [x, z] tyčí mříže
 
 (function buildFurniture() {
+  const isBar = (c, r) => 'gO'.includes(cellAt(c, r));
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     const ch = MAP[r][c], x = c * CELL, z = r * CELL;
     switch (ch) {
@@ -552,7 +676,56 @@ let frontDoorPos = null;
         notes.push({ c, r, pos: new THREE.Vector3(x + .4, .05, z - .3), text: NOTES[`${c},${r}`] || '…', mesh: m });
         break;
       }
+      case 'W':
+        addMesh(box(CELL - .1, .86, CELL - .1), MAT.woodDark, x, .43, z, { cast: true });
+        addMesh(box(CELL - .02, .08, CELL - .02), MAT.benchTop, x, .9, z);
+        if (c === 2) addMesh(box(.3, .25, .2), MAT.bars, x, 1.06, z + .5);   // svěrák
+        benches.push(new THREE.Vector3(x, 1.1, z));
+        break;
+      case 'g': {
+        const hx = isBar(c - 1, r) || isBar(c + 1, r), hz = isBar(c, r - 1) || isBar(c, r + 1);
+        for (let k = -1.5; k <= 1.5; k++) {
+          if (hx) barSpots.push([x + k * CELL / 4, z]);
+          if (hz) barSpots.push([x, z + k * CELL / 4]);
+        }
+        addMesh(box(hx ? CELL : .08, .08, hz ? CELL : .08), MAT.bars, x, 2.2, z);
+        break;
+      }
+      case 'O': {
+        const g = new THREE.Group(); g.position.set(x - CELL / 2, 0, z); scene.add(g);
+        for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(box(.06, 2.2, .06), MAT.bars); b.position.set(CELL / 8 + k * CELL / 4, 1.1, 0); g.add(b); }
+        for (const y of [.3, 2.1]) { const b = new THREE.Mesh(box(CELL, .07, .07), MAT.bars); b.position.set(CELL / 2, y, 0); g.add(b); }
+        const lockM = new THREE.Mesh(box(.18, .22, .1), MAT.brass); lockM.position.set(CELL - .2, 1.1, .05); g.add(lockM);
+        kennelDoor = { group: g, c, r, pos: new THREE.Vector3(x, 1.1, z), open: 0 };
+        break;
+      }
+      case 'C': {
+        addMesh(new THREE.CylinderGeometry(.85, .65, .95, 14), MAT.black, x, .48, z, { cast: true });
+        const brew = addMesh(new THREE.CircleGeometry(.78, 14), MAT.brew.clone(), x, .9, z);
+        brew.rotation.x = -Math.PI / 2; cauldrons.push(brew);
+        break;
+      }
+      case 'A':
+        addMesh(box(CELL, 1.0, CELL - .4), MAT.stone, x, .5, z, { cast: true });
+        for (let k = 0; k < 3; k++) {
+          const cx = x + (trnd() - .5) * 1.6, cz = z + (trnd() - .5) * 1.2, ch = .2 + trnd() * .3;
+          addMesh(new THREE.CylinderGeometry(.05, .05, ch, 6), MAT.white, cx, 1 + ch / 2, cz);
+          addMesh(new THREE.SphereGeometry(.05, 5, 4), MAT.flame, cx, 1.06 + ch, cz);
+        }
+        break;
     }
+  }
+  if (barSpots.length) {
+    const im = new THREE.InstancedMesh(box(.06, 2.2, .06), MAT.bars, barSpots.length);
+    barSpots.forEach(([bx, bz], i) => { tmpM.makeTranslation(bx, 1.1, bz); im.setMatrixAt(i, tmpM); });
+    scene.add(im);
+  }
+  if (CH2) {
+    const g1 = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshLambertMaterial({ map: TEX.graffitiZ, transparent: true }));
+    g1.position.set(10 * CELL, 1.7, 10 * CELL + CELL / 2 + .01); scene.add(g1);
+    const g2 = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshLambertMaterial({ map: TEX.graffitiP, transparent: true }));
+    g2.position.set(31 * CELL, 1.6, 25 * CELL - CELL / 2 - .01); g2.rotation.y = Math.PI; scene.add(g2);
+    return;
   }
   // nápisy na zdech
   const g1 = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshLambertMaterial({ map: TEX.graffiti1, transparent: true }));
@@ -595,10 +768,18 @@ function addLamp(c, r, color = 0xffc070, intensity = 9, dist = 9) {
   const cord = new THREE.Mesh(box(.02, .3, .02), MAT.black); cord.position.set(x, WALL_H - .17, z); scene.add(cord);
   lamps.push({ light, bulb, base: intensity, color: new THREE.Color(color), flick: 0, next: 1 + Math.random() * 6 });
 }
-addLamp(4, 3.5); addLamp(12.5, 3.5, 0xffb060, 7); addLamp(7, 8.5, 0xffd090, 6); addLamp(24, 8.5, 0xffd090, 6);
-addLamp(15.5, 15, 0xffc070, 8); addLamp(6, 13, 0xff9a60, 6); addLamp(23, 13, 0xd0e0ff, 6); addLamp(26, 20, 0xff3020, 6, 8);
-const fireLight = new THREE.PointLight(0xff6a20, 24, 10, 1.5);
-fireLight.position.set(5 * CELL, .7, 18 * CELL - 1.8); scene.add(fireLight);
+let fireLight = null;
+if (CH2) {
+  // ve sklepě svítí jen fialová světla
+  addLamp(7, 5, 0xb040ff, 8); addLamp(21, 5, 0x8a40ff, 6); addLamp(36, 7.5, 0xa030ff, 7); addLamp(22, 11.5, 0x9050ff, 6);
+  addLamp(6, 17.5, 0x9a40ff, 6); addLamp(22.5, 17.5, 0x7a30ff, 7); addLamp(39, 17.5, 0xb050ff, 6);
+  addLamp(22.5, 29, 0x9a50ff, 7); addLamp(37, 29, 0x8030e0, 6);
+} else {
+  addLamp(4, 3.5); addLamp(12.5, 3.5, 0xffb060, 7); addLamp(7, 8.5, 0xffd090, 6); addLamp(24, 8.5, 0xffd090, 6);
+  addLamp(15.5, 15, 0xffc070, 8); addLamp(6, 13, 0xff9a60, 6); addLamp(23, 13, 0xd0e0ff, 6); addLamp(26, 20, 0xff3020, 6, 8);
+  fireLight = new THREE.PointLight(0xff6a20, 24, 10, 1.5);
+  fireLight.position.set(5 * CELL, .7, 18 * CELL - 1.8); scene.add(fireLight);
+}
 
 // Baterka
 const flashlight = new THREE.SpotLight(0xfff2d0, 70, 22, .5, .5, 1.3);
@@ -675,7 +856,7 @@ function findPath(sc, sr, tc, tr) {
 // ===================================================================
 // AUDIO (Web Audio, vše syntetizované)
 // ===================================================================
-let actx = null, master, noiseBuf, billBus, billPanner, chaseGain, droneGain;
+let actx = null, master, noiseBuf, billBus, billPanner, chaseGain, droneGain, dogBus, dogPanner, curseGain;
 function initAudio() {
   if (actx) { actx.resume(); return; }
   actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -700,6 +881,18 @@ function initAudio() {
   const amg = actx.createGain(); amg.gain.value = .5; amo.connect(amg); amg.connect(am.gain);
   co.connect(cf); cf.connect(am); am.connect(chaseGain); co.start(); amo.start();
   const c2 = actx.createOscillator(); c2.type = 'sawtooth'; c2.frequency.value = 466; const c2g = actx.createGain(); c2g.gain.value = .05; c2.connect(c2g); c2g.connect(chaseGain); c2.start();
+  if (!CH2) return;
+  // pes má vlastní prostorový zvuk; v kapitole 2 billBus mluví Zrzkovým hlasem
+  dogPanner = actx.createPanner();
+  dogPanner.panningModel = 'HRTF'; dogPanner.distanceModel = 'inverse'; dogPanner.refDistance = 2; dogPanner.rolloffFactor = 1.3;
+  dogBus = actx.createGain(); dogBus.connect(dogPanner); dogPanner.connect(master);
+  // kletba: kvílivý akord, hlasitost podle síly kletby
+  curseGain = actx.createGain(); curseGain.gain.value = 0; curseGain.connect(master);
+  for (const f of [233, 247, 349, 466]) {
+    const o = actx.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
+    const v = actx.createOscillator(); v.frequency.value = 5 + Math.random() * 3; const vg = actx.createGain(); vg.gain.value = f * .03; v.connect(vg); vg.connect(o.frequency);
+    const og = actx.createGain(); og.gain.value = .06; o.connect(og); og.connect(curseGain); o.start(); v.start();
+  }
 }
 function noiseSrc() { const s = actx.createBufferSource(); s.buffer = noiseBuf; s.loop = true; return s; }
 function envGain(dest, t0, a, peak, dur) {
@@ -768,12 +961,34 @@ const SFX = {
   win() { [261.6, 329.6, 392, 523.2].forEach((f, i) => sfxTone(master, { freq: f, type: 'triangle', vol: .12, a: .4, dur: 4, delay: i * .25 })); },
   locked() { sfxNoise(master, { freq: 300, q: 3, vol: .3, dur: .15 }); sfxNoise(master, { freq: 260, q: 3, vol: .25, dur: .15 }); },
   wardrobe() { sfxNoise(master, { freq: 600, q: 4, vol: .2, a: .05, dur: .5 }); },
+  // kapitola 2
+  bark() {
+    if (!actx) return;
+    for (let i = 0; i < 2; i++) {
+      sfxTone(dogBus, { freq: 420, to: 190, type: 'sawtooth', vol: .5, a: .01, dur: .18, delay: i * .28 });
+      sfxNoise(dogBus, { freq: 900, q: 1.5, vol: .5, a: .005, dur: .15 });
+    }
+  },
+  growl() {
+    if (!actx) return; const t = actx.currentTime, dur = 1.1;
+    const o = actx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 75 + Math.random() * 15;
+    const am = actx.createGain(); const lfo = actx.createOscillator(); lfo.frequency.value = 22; const lg = actx.createGain(); lg.gain.value = .5; lfo.connect(lg); lg.connect(am.gain);
+    const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
+    o.connect(f); f.connect(am); am.connect(envGain(dogBus, t, .15, .7, dur)); o.start(t); lfo.start(t); o.stop(t + dur + .1); lfo.stop(t + dur + .1);
+  },
+  dogStep() { sfxNoise(dogBus, { freq: 2500, q: 3, vol: .12, dur: .05 }); },
+  bite() { sfxNoise(dogBus, { freq: 1200, q: 1, vol: .6, a: .002, dur: .12 }); sfxTone(dogBus, { freq: 180, to: 90, type: 'square', vol: .3, dur: .15 }); },
+  cackle() { for (let i = 0; i < 6; i++) sfxTone(billBus, { freq: 520 - i * 35, to: 380 - i * 30, type: 'sawtooth', vol: .25, a: .01, dur: .14, delay: i * .16 }); },
+  zap() { sfxTone(master, { freq: 1800, to: 200, type: 'sawtooth', vol: .08, dur: .35 }); },
+  glue() { sfxNoise(master, { freq: 400, q: 2, type: 'lowpass', vol: .25, a: .1, dur: .9 }); },
+  creak() { sfxTone(master, { freq: 140, to: 95, type: 'sawtooth', vol: .12, a: .1, dur: 1.4 }); sfxNoise(master, { freq: 700, q: 8, vol: .15, a: .2, dur: 1.2 }); },
+  scratch() { for (let i = 0; i < 3; i++) setTimeout(() => sfxNoise(master, { freq: 3000 + Math.random() * 2000, q: 6, vol: .12, a: .04, dur: .3 }), i * 220); },
 };
 function volAt(pos) { return Math.max(.1, 1 - pos.distanceTo(player.pos) / 20); }
-function whisper(text) {
+function whisper(text, lang = 'en-US') {
   try {
     if (!('speechSynthesis' in window)) return;
-    const u = new SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.pitch = .1; u.rate = .55; u.volume = .8;
+    const u = new SpeechSynthesisUtterance(text); u.lang = lang; u.pitch = .1; u.rate = .55; u.volume = .8;
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   } catch (e) { /* bez hlasu */ }
 }
@@ -784,9 +999,12 @@ function updateListener() {
     l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z;
     l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0;
   } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
-  const b = bill.root.position;
-  if (billPanner.positionX) { billPanner.positionX.value = b.x; billPanner.positionY.value = 1.8; billPanner.positionZ.value = b.z; }
-  else billPanner.setPosition(b.x, 1.8, b.z);
+  placePanner(billPanner, CH2 ? zrzek.pos : bill.root.position);
+  if (dogPanner) placePanner(dogPanner, dog.pos);
+}
+function placePanner(pn, b) {
+  if (pn.positionX) { pn.positionX.value = b.x; pn.positionY.value = 1.8; pn.positionZ.value = b.z; }
+  else pn.setPosition(b.x, 1.8, b.z);
 }
 
 // ===================================================================
@@ -794,7 +1012,9 @@ function updateListener() {
 // ===================================================================
 function labelTex(text, bg, fg, w = 64, h = 32, size = 12) { return canvasTex(w, h, (g, W2, H2) => label(g, W2, H2, text, bg, fg, `bold ${size}px Arial`)); }
 const ITEM_TEX = { limca: labelTex('LIMČA', '#f4e9c8', '#c0300a'), sumak: labelTex('ŠUMÁK', '#f2d020', '#7a1a8a', 32, 48, 8), tatarka: labelTex('TATARKA', '#f0f0e8', '#1a5a1a', 64, 32, 11) };
-const ITEM_NAMES = { limca: 'limču', sumak: 'šumák', tatarka: 'tatarku', cure: 'lék' };
+const ITEM_NAMES = { limca: 'limču', sumak: 'šumák', tatarka: 'tatarku', cure: 'lék', klic1: 'půlku klíče', klic2: 'půlku klíče', lepidlo: 'lepidlo', kost: 'kost' };
+if (CH2) ITEM_TEX.lepidlo = labelTex('LEPIDLO', '#f0f0f0', '#c01010', 64, 32, 11);
+const THROWABLE = CH2 ? 'kost' : 'limca';
 
 function makeItemMesh(type) {
   const g = new THREE.Group();
@@ -812,6 +1032,18 @@ function makeItemMesh(type) {
     const lid = new THREE.Mesh(new THREE.CylinderGeometry(.105, .105, .04, 12), lam(glow(0x3a8a3a))); lid.position.y = .18; g.add(lid);
   } else if (type === 'cure') {
     const fl = new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8), lam({ color: 0x40ff60, emissive: 0x20a030 })); fl.position.y = .1; g.add(fl);
+  } else if (type === 'klic1' || type === 'klic2') {
+    // polovina klíče: jedna má očko, druhá zuby
+    const shaft = new THREE.Mesh(box(.16, .035, .035), MAT.brass); shaft.position.set(type === 'klic1' ? .06 : -.06, .05, 0); g.add(shaft);
+    if (type === 'klic1') { const ring = new THREE.Mesh(new THREE.TorusGeometry(.06, .02, 6, 12), MAT.brass); ring.position.set(-.07, .05, 0); g.add(ring); }
+    else for (const k of [-.1, -.03]) { const t = new THREE.Mesh(box(.03, .06, .035), MAT.brass); t.position.set(k, .015, 0); g.add(t); }
+  } else if (type === 'lepidlo') {
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .2, 10), lam({ map: ITEM_TEX.lepidlo, emissive: 0x2a2a2a })); tube.rotation.z = Math.PI / 2; tube.position.y = .05; g.add(tube);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(.04, .07, 8), lam({ color: 0xd01010, emissive: 0x300000 })); cap.rotation.z = -Math.PI / 2; cap.position.set(.13, .05, 0); g.add(cap);
+  } else if (type === 'kost') {
+    const bm = lam({ color: 0xe8dfc8, emissive: 0x2a261c });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .3, 6), bm); shaft.rotation.z = Math.PI / 2; shaft.position.y = .05; g.add(shaft);
+    for (const sx of [-.16, .16]) for (const sz of [-.03, .03]) { const k = new THREE.Mesh(new THREE.SphereGeometry(.04, 6, 4), bm); k.position.set(sx, .05, sz); g.add(k); }
   }
   g.scale.setScalar(1.5);
   return g;
@@ -890,45 +1122,51 @@ function setGemColor(hex, intensityMul = 1) {
 const billForward = () => new THREE.Vector3(Math.sin(bill.yaw), 0, Math.cos(bill.yaw));
 const gemWorld = () => bill.gem.getWorldPosition(new THREE.Vector3());
 
-function billSetGoal(v) {
-  bill.goal = v.clone();
-  bill.path = findPath(toCell(bill.pos.x), toCell(bill.pos.z), toCell(v.x), toCell(v.z));
-  bill.pi = 0;
-  return !!bill.path;
+// Pohyb a zrak postav (Bill, Zrzek, pes): a = { pos, yaw, path, pi, goal, speed }
+function actorSetGoal(a, v) {
+  a.goal = v.clone();
+  a.path = findPath(toCell(a.pos.x), toCell(a.pos.z), toCell(v.x), toCell(v.z));
+  a.pi = 0;
+  return !!a.path;
 }
-function billTurnTo(target, dt, rate) {
-  let d = target - bill.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-  bill.yaw += Math.max(-rate * dt, Math.min(rate * dt, d));
+function actorTurnTo(a, target, dt, rate) {
+  let d = target - a.yaw; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+  a.yaw += Math.max(-rate * dt, Math.min(rate * dt, d));
 }
-function billMove(nx, nz, speed, dt) {
-  bill.pos.x += nx * speed * dt; bill.pos.z += nz * speed * dt;
-  collideCircle(bill.pos, .35);
-  billTurnTo(Math.atan2(nx, nz), dt, 7);
-  bill.speed = speed;
+function actorMove(a, nx, nz, speed, dt) {
+  a.pos.x += nx * speed * dt; a.pos.z += nz * speed * dt;
+  collideCircle(a.pos, .35);
+  actorTurnTo(a, Math.atan2(nx, nz), dt, 7);
+  a.speed = speed;
 }
-function billFollow(dt, speed) {
-  if (!bill.path || bill.pi >= bill.path.length) return true;
+function actorFollow(a, dt, speed) {
+  if (!a.path || a.pi >= a.path.length) return true;
   // přeskoč body, na které je vidět přímo
-  while (bill.pi < bill.path.length - 1) {
-    const [nc, nr] = bill.path[bill.pi + 1];
-    if (walkLine(bill.pos.x, bill.pos.z, nc * CELL, nr * CELL)) bill.pi++; else break;
+  while (a.pi < a.path.length - 1) {
+    const [nc, nr] = a.path[a.pi + 1];
+    if (walkLine(a.pos.x, a.pos.z, nc * CELL, nr * CELL)) a.pi++; else break;
   }
-  const last = bill.pi === bill.path.length - 1;
-  const [c, r] = bill.path[bill.pi];
-  const gx = last && bill.goal ? bill.goal.x : c * CELL, gz = last && bill.goal ? bill.goal.z : r * CELL;
-  const dx = gx - bill.pos.x, dz = gz - bill.pos.z, d = Math.hypot(dx, dz);
-  if (d < .3) { bill.pi++; return bill.pi >= bill.path.length; }
-  billMove(dx / d, dz / d, speed, dt);
+  const last = a.pi === a.path.length - 1;
+  const [c, r] = a.path[a.pi];
+  const gx = last && a.goal ? a.goal.x : c * CELL, gz = last && a.goal ? a.goal.z : r * CELL;
+  const dx = gx - a.pos.x, dz = gz - a.pos.z, d = Math.hypot(dx, dz);
+  if (d < .3) { a.pi++; return a.pi >= a.path.length; }
+  actorMove(a, dx / d, dz / d, speed, dt);
   return false;
 }
-function billSeesPoint(p, range, half) {
-  const e = gemWorld(); const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
+function seesPoint(e, yaw, p, range, half) {
+  const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
   if (d > range) return 0;
-  const f = billForward(); const cos = (dx * f.x + dz * f.z) / (d || 1);
+  const cos = (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / (d || 1);
   if (d > 1.2 && cos < Math.cos(half)) return 0;
   if (!lineOfSight(e.x, e.z, p.x, p.z)) return 0;
   return 1 - (d / range) * .7;
 }
+const billSetGoal = v => actorSetGoal(bill, v);
+const billTurnTo = (target, dt, rate) => actorTurnTo(bill, target, dt, rate);
+const billMove = (nx, nz, speed, dt) => actorMove(bill, nx, nz, speed, dt);
+const billFollow = (dt, speed) => actorFollow(bill, dt, speed);
+const billSeesPoint = (p, range, half) => seesPoint(gemWorld(), bill.yaw, p, range, half);
 function billSeesPlayer() {
   if (player.hidden || godMode || (state !== 'play' && state !== 'note')) return 0;
   let range = 11;
@@ -956,6 +1194,7 @@ function billInvestigate(p) {
   if (billSetGoal(p)) { billSetState('investigate'); bill.look = 0; }
 }
 function makeNoise(p, radius) {
+  if (CH2) return zrzekHear(p, radius);
   if (bill.state === 'limca' || bill.state === 'cured' || state !== 'play') return;
   const d = Math.hypot(p.x - bill.pos.x, p.z - bill.pos.z);
   const eff = lineOfSight(bill.pos.x, bill.pos.z, p.x, p.z) ? radius : radius * .65;
@@ -1089,12 +1328,409 @@ function animateBill(dt) {
 }
 
 // ===================================================================
+// KAPITOLA 2: ZRZEK ČARODĚJ
+// Hlídkuje sklepem. Když tě uvidí, proklíná tě: kletba roste, dokud jsi mu na očích.
+// Mezerníkem se bráníš. Když kletba dojde na konec, jsi jeho otrok.
+// ===================================================================
+const zrzek = CH2 ? (function buildZrzek() {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const robe = lam({ color: 0x3a1650 }), skin = lam({ color: 0xc8a890 }), hairM = lam({ color: 0xd8501a, emissive: 0x401000 });
+  const gown = new THREE.Mesh(new THREE.CylinderGeometry(.24, .5, 1.5, 10), robe); gown.position.y = .75; gown.castShadow = true; body.add(gown);
+  const chest = new THREE.Mesh(box(.5, .45, .3), robe); chest.position.y = 1.62; body.add(chest);
+  const arms = [];
+  for (const sx of [-.32, .32]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx, 1.78, 0);
+    const sleeve = new THREE.Mesh(box(.15, .62, .15), robe); sleeve.position.y = -.31; pivot.add(sleeve);
+    const hand = new THREE.Mesh(box(.1, .14, .1), skin); hand.position.y = -.68; pivot.add(hand);
+    body.add(pivot); arms.push(pivot);
+  }
+  // hůl s fialovou koulí v pravé ruce
+  const staff = new THREE.Group(); staff.position.set(0, -.68, .06); arms[1].add(staff);
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(.025, .03, 1.8, 6), lam({ color: 0x3a2410 })); stick.position.y = .2; staff.add(stick);
+  const orbMat = new THREE.MeshBasicMaterial({ color: 0xc060ff });
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8), orbMat); orb.position.y = 1.15; staff.add(orb);
+  const orbLight = new THREE.PointLight(0xb040ff, 6, 5, 1.5); orbLight.position.y = 1.15; staff.add(orbLight);
+  const head = new THREE.Group(); head.position.y = 2.0; body.add(head);
+  head.add(new THREE.Mesh(box(.3, .34, .3), skin));
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xe080ff });
+  for (const ex of [-.07, .07]) { const e = new THREE.Mesh(box(.06, .03, .02), eyeMat); e.position.set(ex, .04, .155); head.add(e); }
+  // zrzavé vlasy a vousy
+  const hairBack = new THREE.Mesh(box(.36, .32, .12), hairM); hairBack.position.set(0, -.02, -.14); head.add(hairBack);
+  for (const sx of [-.17, .17]) { const h = new THREE.Mesh(box(.06, .26, .26), hairM); h.position.set(sx, -.04, 0); head.add(h); }
+  const beard = new THREE.Mesh(new THREE.ConeGeometry(.16, .55, 8), hairM); beard.rotation.x = Math.PI; beard.position.set(0, -.38, .1); head.add(beard);
+  // klobouk
+  const hatM = lam({ color: 0x241034 });
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .03, 14), hatM); brim.position.y = .18; head.add(brim);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(.2, .75, 12), hatM); hat.position.y = .55; hat.rotation.z = .15; head.add(hat);
+  // zrak: fialový kužel z očí
+  const spot = new THREE.SpotLight(0xc050ff, 45, 13, .6, .4, 1.2);
+  spot.position.set(0, .04, .2); spot.castShadow = true; spot.shadow.mapSize.set(512, 512); spot.shadow.camera.near = .3; spot.shadow.camera.far = 14; spot.shadow.bias = -.002;
+  const spotTarget = new THREE.Object3D(); spotTarget.position.set(0, -1.2, 6); head.add(spotTarget); spot.target = spotTarget; head.add(spot);
+  // paprsek kletby (ve scéně, natahuje se od koule k hráči)
+  const beamGeo = new THREE.CylinderGeometry(.03, .06, 1, 6, 1, true); beamGeo.translate(0, .5, 0);
+  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xd070ff, transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false }));
+  beam.visible = false; scene.add(beam);
+  scene.add(root);
+  return {
+    root, body, arms, head, staff, orb, orbMat, orbLight, spot, beam, hat,
+    pos: root.position, yaw: 0, state: 'patrol', path: null, pi: 0, goal: null, speed: 0, wait: 0, look: 0,
+    lastSeen: new THREE.Vector3(), sinceSeen: 99, repath: 0, phaseT: 0, walkT: 0, stepAcc: 0, mumbleT: 5, patrolIdx: 0, cast: 0, fall: 0,
+    catchPose() { arms[0].rotation.x = -1.7; arms[1].rotation.x = -1.7; staff.rotation.x = 1.4; },
+  };
+})() : null;
+
+const zrzekEye = () => zrzek.head.getWorldPosition(new THREE.Vector3());
+const zrzekAlive = () => zrzek && zrzek.state !== 'mauled' && zrzek.state !== 'dead';
+let cursedNow = false, lastCurseWhisper = -99;
+
+function zrzekSeesPlayer() {
+  if (player.hidden || godMode || (state !== 'play' && state !== 'note')) return 0;
+  let range = 10;
+  if (player.flash) range = 14;
+  if (player.crouch && !player.flash) range = 6;
+  else if (player.crouch) range = 11;
+  return seesPoint(zrzekEye(), zrzek.yaw, player.pos, range, .6);
+}
+function zrzekSetState(s) {
+  if (zrzek.state === s) return;
+  zrzek.state = s; zrzek.phaseT = 0;
+  if (s === 'notice') { SFX.cackle(); zrzek.path = null; }
+  if (s === 'curse' && time - lastCurseWhisper > 12) { whisper('Budeš můj otrok.', 'cs-CZ'); lastCurseWhisper = time; }
+  if (s === 'patrol') { zrzek.path = null; zrzek.wait = .5 + Math.random(); }
+  if (s !== 'curse') zrzek.beam.visible = false;
+}
+function zrzekInvestigate(p) {
+  if (actorSetGoal(zrzek, p)) { zrzekSetState('investigate'); zrzek.look = 0; }
+}
+function zrzekHear(p, radius) {
+  if (!zrzek || state !== 'play' || (zrzek.state !== 'patrol' && zrzek.state !== 'investigate')) return;
+  const d = Math.hypot(p.x - zrzek.pos.x, p.z - zrzek.pos.z);
+  const eff = lineOfSight(zrzek.pos.x, zrzek.pos.z, p.x, p.z) ? radius : radius * .65;
+  if (d <= eff) zrzekInvestigate(p);
+}
+
+function updateZrzek(dt) {
+  const z = zrzek;
+  z.speed = 0;
+  if (!zrzekAlive()) { animateZrzek(dt); return; }
+  const seen = zrzekSeesPlayer();
+  if (seen > 0) { z.lastSeen.copy(player.pos); z.sinceSeen = 0; } else z.sinceSeen += dt;
+  const faceP = () => actorTurnTo(z, Math.atan2(player.pos.x - z.pos.x, player.pos.z - z.pos.z), dt, 5);
+
+  switch (z.state) {
+    case 'patrol': {
+      if (seen > 0) { zrzekSetState('notice'); break; }
+      if (z.wait > 0) { z.wait -= dt; actorTurnTo(z, z.yaw + Math.sin(time * 1.1) * .8, dt, 1.2); break; }
+      if (!z.path) {
+        let idx; do { idx = (Math.random() * PATROL.length) | 0; } while (idx === z.patrolIdx);
+        z.patrolIdx = idx; const [c, r] = PATROL[idx];
+        if (!actorSetGoal(z, new THREE.Vector3(c * CELL, 0, r * CELL))) { z.wait = .5; break; }
+      }
+      if (actorFollow(z, dt, 1.3)) { z.path = null; z.wait = 1.5 + Math.random() * 3; }
+      z.mumbleT -= dt; if (z.mumbleT <= 0) { SFX.mumble(); z.mumbleT = 7 + Math.random() * 8; }
+      break;
+    }
+    case 'investigate': {
+      if (seen > 0) { zrzekSetState('notice'); break; }
+      // viděl tě vlézt do skříně: jde rovnou ke dvířkům
+      const h = player.hidden;
+      if (h && h.seen) {
+        if (!z.goal || z.goal.distanceTo(h.front) > .5) actorSetGoal(z, h.front);
+        if (Math.hypot(z.pos.x - h.front.x, z.pos.z - h.front.z) < 1.2) { caught('Viděl tě vlézt do skříně a otevřel ji.', zrzek, 'Stal ses Zrzkovým otrokem'); return; }
+      }
+      if (z.look > 0) { z.look -= dt; actorTurnTo(z, z.yaw + 2, dt, 1.8); if (z.look <= 0) zrzekSetState('patrol'); break; }
+      if (actorFollow(z, dt, 2.2)) z.look = 3;
+      break;
+    }
+    case 'notice': {
+      // chechtá se a míří holí
+      z.phaseT += dt; faceP();
+      if (z.phaseT > .7) { if (z.sinceSeen < .3) zrzekSetState('curse'); else zrzekInvestigate(z.lastSeen); }
+      break;
+    }
+    case 'curse': {
+      if (z.sinceSeen > .8) { zrzekInvestigate(z.lastSeen); break; }
+      faceP();
+      if (seen > 0) {
+        cursedNow = true;
+        player.curse = Math.min(1, player.curse + dt * (.2 + seen * .16));
+        const dx = player.pos.x - z.pos.x, dz = player.pos.z - z.pos.z, d = Math.hypot(dx, dz);
+        if (d > 1.6 && walkLine(z.pos.x, z.pos.z, player.pos.x, player.pos.z)) { actorMove(z, dx / d, dz / d, .9, dt); }
+      }
+      break;
+    }
+  }
+  // paprsek kletby
+  if (z.state === 'curse' && z.sinceSeen < .1) {
+    const a = z.orb.getWorldPosition(new THREE.Vector3()), b = new THREE.Vector3(player.pos.x, player.eye - .4, player.pos.z);
+    const dir = b.clone().sub(a), len = dir.length();
+    z.beam.position.copy(a); z.beam.scale.set(1, len, 1);
+    z.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    z.beam.material.opacity = .35 + Math.random() * .4; z.beam.visible = true;
+    if (Math.random() < dt * 3) SFX.zap();
+  } else z.beam.visible = false;
+
+  // dotek = konec
+  if (!player.hidden && !godMode && state === 'play' && Math.hypot(player.pos.x - z.pos.x, player.pos.z - z.pos.z) < .95) {
+    caught('Zrzek tě chytil za límec a proklel tě zblízka.', zrzek, 'Stal ses Zrzkovým otrokem'); return;
+  }
+  if (z.speed > 0) { z.stepAcc += z.speed * dt; if (z.stepAcc > 1.3) { z.stepAcc = 0; sfxNoise(billBus, { freq: 220, type: 'lowpass', vol: .5, dur: .2 }); } }
+  animateZrzek(dt);
+}
+
+function animateZrzek(dt) {
+  const z = zrzek;
+  z.root.rotation.y = z.yaw;
+  z.walkT += dt * z.speed * 3;
+  const sw = z.speed > 0 ? Math.sin(z.walkT) : 0;
+  const casting = z.state === 'curse' || z.state === 'notice';
+  z.cast += ((casting ? 1 : 0) - z.cast) * Math.min(1, dt * 6);
+  z.arms[0].rotation.x = -sw * .3 * (1 - z.cast);
+  z.arms[1].rotation.x = sw * .3 * (1 - z.cast) - 1.25 * z.cast;
+  z.staff.rotation.x = 1.0 * z.cast;
+  z.body.position.y = z.speed > 0 ? Math.abs(Math.cos(z.walkT)) * .03 : 0;
+  const glow = z.state === 'dead' ? 0 : casting ? 1.6 + Math.sin(time * 25) * .5 : 1;
+  z.orbLight.intensity = 6 * glow; z.spot.intensity = z.state === 'dead' ? 0 : 45 * (casting ? 1.5 : 1);
+  z.orbMat.color.setHex(z.state === 'dead' ? 0x302030 : 0xc060ff);
+  if (z.state === 'mauled') {
+    z.body.position.x = (Math.random() - .5) * .12; z.head.rotation.z = Math.sin(time * 30) * .3;
+    z.arms[0].rotation.x = -2.6 + Math.sin(time * 20) * .4; z.arms[1].rotation.x = -2.4 + Math.cos(time * 18) * .4;
+  } else if (z.state === 'dead') {
+    z.fall = Math.min(1, z.fall + dt * 1.5);
+    z.body.rotation.x = -Math.PI / 2 * z.fall; z.body.position.set(0, .15 * z.fall, -.2 * z.fall); z.head.rotation.z = 0;
+  } else { z.body.position.x = 0; z.head.rotation.z = Math.sin(time * 1.3) * .06; }
+}
+
+// kletba: roste, když tě Zrzek proklíná, jinak pomalu slábne; mezerník ji odráží
+function updateCurse(dt) {
+  if (!cursedNow) player.curse = Math.max(0, player.curse - dt * .1);
+  cursedNow = false;
+  if (player.curse >= 1 && (state === 'play' || state === 'note') && !godMode) {
+    caught('Kletba tě přemohla. Teď budeš Zrzkovi navždy nosit limču.', zrzek, 'Stal ses Zrzkovým otrokem');
+  }
+}
+function resistCurse() {
+  if (state !== 'play' || player.curse <= 0) return;
+  player.curse = Math.max(0, player.curse - .07);
+  sfxTone(master, { freq: 660 + Math.random() * 200, vol: .05, dur: .08 });
+}
+
+// ===================================================================
+// KAPITOLA 2: DIVOKÝ BÍLÝ NĚMECKÝ OVČÁK
+// Zavřený v kotci. Po vypuštění kouše každého, koho vidí, ale nejvíc nesnáší Zrzka.
+// Kost ho na chvíli zabaví.
+// ===================================================================
+const dog = CH2 ? (function buildDog() {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const fur = lam({ color: 0xe8e4da }), furD = lam({ color: 0xc8c0b0 }), toothM = lam({ color: 0xfffff0, emissive: 0x404038 });
+  const torso = new THREE.Mesh(box(.38, .42, 1.05), fur); torso.position.y = .72; torso.castShadow = true; body.add(torso);
+  const chestM = new THREE.Mesh(box(.4, .5, .3), fur); chestM.position.set(0, .78, .4); body.add(chestM);
+  const neck = new THREE.Mesh(box(.22, .4, .24), fur); neck.position.set(0, 1.0, .55); neck.rotation.x = .5; body.add(neck);
+  const head = new THREE.Group(); head.position.set(0, 1.18, .7); body.add(head);
+  head.add(new THREE.Mesh(box(.28, .26, .3), fur));
+  const snout = new THREE.Mesh(box(.17, .12, .28), furD); snout.position.set(0, -.03, .27); head.add(snout);
+  const nose = new THREE.Mesh(box(.07, .05, .04), MAT.black); nose.position.set(0, .01, .42); head.add(nose);
+  // veliké zuby nahoře
+  for (let k = -2; k <= 2; k++) {
+    const t = new THREE.Mesh(new THREE.ConeGeometry(.018, k % 2 ? .05 : .09, 4), toothM);
+    t.rotation.x = Math.PI; t.position.set(k * .03, -.11, .37 - Math.abs(k) * .025); head.add(t);
+  }
+  const jaw = new THREE.Group(); jaw.position.set(0, -.1, .14); head.add(jaw);
+  const lowJaw = new THREE.Mesh(box(.14, .05, .26), furD); lowJaw.position.set(0, -.03, .12); jaw.add(lowJaw);
+  for (let k = -2; k <= 2; k += 2) { const t = new THREE.Mesh(new THREE.ConeGeometry(.016, .08, 4), toothM); t.position.set(k * .03, .03, .22); jaw.add(t); }
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffa020 });
+  for (const ex of [-.08, .08]) { const e = new THREE.Mesh(box(.04, .03, .02), eyeMat); e.position.set(ex, .06, .155); head.add(e); }
+  for (const ex of [-.09, .09]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(.06, .18, 4), fur); ear.position.set(ex, .2, -.04); head.add(ear); }
+  const bone = makeItemMesh('kost'); bone.scale.setScalar(1); bone.position.set(0, -.12, .3); bone.visible = false; head.add(bone);
+  const legs = [];
+  for (const [sx, sz] of [[-.13, .38], [.13, .38], [-.13, -.38], [.13, -.38]]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx, .55, sz);
+    const leg = new THREE.Mesh(box(.1, .55, .1), fur); leg.position.y = -.27; pivot.add(leg);
+    body.add(pivot); legs.push(pivot);
+  }
+  const tail = new THREE.Group(); tail.position.set(0, .85, -.52); body.add(tail);
+  const tm = new THREE.Mesh(box(.08, .08, .5), fur); tm.position.z = -.24; tail.add(tm);
+  root.scale.setScalar(1.25);
+  scene.add(root);
+  return {
+    root, body, head, jaw, legs, tail, bone,
+    pos: root.position, yaw: 0, state: 'caged', path: null, pi: 0, goal: null, speed: 0, wait: 0,
+    lastSeen: new THREE.Vector3(), sinceSeen: 99, repath: 0, phaseT: 0, dur: 0, walkT: 0, stepAcc: 0, barkT: 2, target: null,
+    catchPose() { jaw.rotation.x = .7; },
+  };
+})() : null;
+
+const dogEye = () => dog.head.getWorldPosition(new THREE.Vector3());
+function dogSeesPlayer() {
+  if (player.hidden || godMode || (state !== 'play' && state !== 'note')) return 0;
+  if (Math.hypot(player.pos.x - dog.pos.x, player.pos.z - dog.pos.z) < 2.5) return 1;   // čich
+  const range = player.crouch && !player.flash ? 7 : 13;
+  return seesPoint(dogEye(), dog.yaw, player.pos, range, 1.1);
+}
+function dogSetState(s) {
+  dog.state = s; dog.phaseT = 0; dog.path = null;
+  if (s === 'chase') SFX.bark();
+  if (s === 'hunt') SFX.growl();
+}
+function dogGnaw(dur) { dogSetState('gnaw'); dog.dur = dur; dog.bone.visible = true; }
+
+function releaseDog() {
+  player.inv.klic = false; player.inv.kost--;
+  openCells.add(kennelDoor.c + ',' + kennelDoor.r);
+  kennelDoor.opening = true;
+  dogGnaw(5);
+  SFX.creak();
+  showMsg('Pes chroupe kost. Rychle do skříně!', 3.5);
+  trackOnce('pes-vypusten', 'pes-vypusten');
+}
+
+function updateDog(dt) {
+  const d = dog;
+  d.speed = 0;
+  const playing = state === 'play' || state === 'note';
+  const dPlayer = Math.hypot(player.pos.x - d.pos.x, player.pos.z - d.pos.z);
+  const free = d.state !== 'caged' && d.state !== 'maul' && d.state !== 'done';
+  if (free && d.state !== 'gnaw' && d.state !== 'fetch') {
+    // hozená kost má přednost před vším
+    for (const it of items) {
+      if (it.type !== 'kost' || !it.thrown || !it.resting || !it.alive || it.claimed) continue;
+      const p = it.mesh.position;
+      if ((Math.hypot(p.x - d.pos.x, p.z - d.pos.z) < 6 || seesPoint(dogEye(), d.yaw, p, 15, .9) > 0) && actorSetGoal(d, p)) {
+        it.claimed = true; d.target = it; d.state = 'fetch'; d.phaseT = 0; SFX.bark();
+        if (dPlayer < 15) showMsg('Pes běží za kostí…', 2);
+        break;
+      }
+    }
+  }
+  const seen = free && d.state !== 'gnaw' ? dogSeesPlayer() : 0;
+  if (seen > 0) { d.lastSeen.copy(player.pos); d.sinceSeen = 0; } else d.sinceSeen += dt;
+  if (seen > 0 && d.state === 'hunt') dogSetState('chase');
+
+  switch (d.state) {
+    case 'caged': {
+      // přechází v kotci sem a tam, na hráče štěká přes mříže
+      if (d.wait > 0) { d.wait -= dt; }
+      else if (!d.path) {
+        const c = 32 + (Math.random() * 7 | 0), r = 3 + (Math.random() * 3 | 0);
+        if (!actorSetGoal(d, new THREE.Vector3(c * CELL, 0, r * CELL))) d.wait = 1;
+      } else if (actorFollow(d, dt, 1.7)) { d.path = null; d.wait = .5 + Math.random() * 2; }
+      if (playing && dPlayer < 8 && lineOfSight(d.pos.x, d.pos.z, player.pos.x, player.pos.z) && !player.hidden) {
+        if (d.wait > 0) actorTurnTo(d, Math.atan2(player.pos.x - d.pos.x, player.pos.z - d.pos.z), dt, 6);
+        d.barkT -= dt; if (d.barkT <= 0) { (Math.random() < .6 ? SFX.bark : SFX.growl)(); d.barkT = 1.2 + Math.random() * 1.8; }
+      }
+      break;
+    }
+    case 'fetch': {
+      const it = d.target;
+      if (!it || !it.alive) { d.target = null; dogSetState('hunt'); break; }
+      const p = it.mesh.position;
+      if (Math.hypot(p.x - d.pos.x, p.z - d.pos.z) < .9) { removeItem(it); d.target = null; dogGnaw(6); }
+      else if (actorFollow(d, dt, 4.2)) actorSetGoal(d, p);
+      break;
+    }
+    case 'gnaw': {
+      d.phaseT += dt;
+      d.barkT -= dt; if (d.barkT <= 0) { SFX.bite(); d.barkT = .6 + Math.random() * .4; }
+      if (d.phaseT > d.dur) { d.bone.visible = false; dogSetState('hunt'); }
+      break;
+    }
+    case 'hunt': {
+      // čenichá po Zrzkovi
+      d.repath -= dt;
+      if (d.repath <= 0 || !d.path) { actorSetGoal(d, zrzek.pos); d.repath = .5; }
+      actorFollow(d, dt, 3.4);
+      if (zrzekAlive() && Math.hypot(zrzek.pos.x - d.pos.x, zrzek.pos.z - d.pos.z) < 1.3) {
+        dogSetState('maul'); zrzekSetState('mauled');
+        SFX.scream(); showMsg('Sklepem se rozlehl strašný řev…', 3);
+      }
+      break;
+    }
+    case 'chase': {
+      const direct = seen > 0 && walkLine(d.pos.x, d.pos.z, player.pos.x, player.pos.z);
+      if (direct) {
+        const dx = player.pos.x - d.pos.x, dz = player.pos.z - d.pos.z, l = Math.hypot(dx, dz) || 1;
+        actorMove(d, dx / l, dz / l, 4.4, dt);
+      } else {
+        d.repath -= dt;
+        if (d.repath <= 0 || !d.path) { actorSetGoal(d, d.lastSeen); d.repath = .4; }
+        actorFollow(d, dt, 4.4);
+      }
+      d.barkT -= dt; if (d.barkT <= 0) { SFX.bark(); d.barkT = 1 + Math.random(); }
+      if (d.sinceSeen > 2.5) dogSetState('hunt');
+      if (playing && !player.hidden && !godMode && dPlayer < 1.0) { caught('Divoký ovčák má veliké zuby. A ty jsi byl moc blízko.', dog, 'Pes tě rozkousal'); return; }
+      break;
+    }
+    case 'maul': {
+      d.phaseT += dt;
+      actorTurnTo(d, Math.atan2(zrzek.pos.x - d.pos.x, zrzek.pos.z - d.pos.z), dt, 8);
+      d.barkT -= dt; if (d.barkT <= 0) { SFX.bite(); if (Math.random() < .4) SFX.growl(); d.barkT = .22 + Math.random() * .15; }
+      if (d.phaseT > 3.5) { zrzekSetState('dead'); dogSetState('done'); zrzekDefeated(); }
+      break;
+    }
+  }
+  if (d.speed > 2.5) { d.stepAcc += d.speed * dt; if (d.stepAcc > .7) { d.stepAcc = 0; SFX.dogStep(); } }
+  animateDog(dt);
+}
+
+function animateDog(dt) {
+  const d = dog;
+  d.root.rotation.y = d.yaw;
+  d.walkT += dt * d.speed * 4;
+  const sw = d.speed > 0 ? Math.sin(d.walkT) : 0, amp = Math.min(.7, d.speed * .2);
+  d.legs[0].rotation.x = d.legs[3].rotation.x = sw * amp;
+  d.legs[1].rotation.x = d.legs[2].rotation.x = -sw * amp;
+  const mad = d.state === 'chase' || d.state === 'maul' || (d.state === 'caged' && d.barkT < .3);
+  d.jaw.rotation.x = d.state === 'maul' ? .3 + Math.abs(Math.sin(time * 14)) * .5 : mad ? .25 + Math.abs(Math.sin(time * 9)) * .3 : d.state === 'gnaw' ? Math.abs(Math.sin(time * 6)) * .25 : .05;
+  d.head.rotation.x = d.state === 'gnaw' ? .5 : d.state === 'hunt' ? .35 + Math.sin(time * 5) * .1 : 0;
+  d.head.rotation.y = d.state === 'maul' ? Math.sin(time * 22) * .5 : 0;
+  d.tail.rotation.y = d.state === 'done' ? Math.sin(time * 12) * .6 : 0;
+  d.tail.rotation.x = d.state === 'chase' || d.state === 'maul' ? -.3 : .4;
+  d.body.position.y = d.state === 'done' ? -.15 : d.speed > 0 ? Math.abs(Math.cos(d.walkT)) * .04 : 0;
+  d.body.rotation.x = d.state === 'done' ? -.25 : 0;
+  // dvířka kotce se rozletí
+  if (kennelDoor.opening && kennelDoor.open < 1) { kennelDoor.open = Math.min(1, kennelDoor.open + dt * 1.5); kennelDoor.group.rotation.y = -1.7 * kennelDoor.open; }
+}
+
+// ponk: slepení klíče
+const bench = { stage: 'idle', t: 0 };
+function useBench() {
+  if (bench.stage !== 'idle') return;
+  const i = player.inv, miss = [];
+  if (!i.klic1 || !i.klic2) miss.push((i.klic1 || i.klic2) ? 'druhá půlka klíče' : 'obě půlky klíče');
+  if (!i.lepidlo) miss.push('lepidlo');
+  if (miss.length) { showMsg('Chybí: ' + miss.join(', '), 2.5); return; }
+  i.klic1 = i.klic2 = i.lepidlo = false;
+  bench.stage = 'gluing'; bench.t = 0;
+  SFX.glue(); showMsg('Mažeš půlky lepidlem…', 2.5);
+}
+function updateBench(dt) {
+  if (bench.stage !== 'gluing') return;
+  bench.t += dt;
+  if (bench.t > 2.5) {
+    bench.stage = 'done'; player.inv.klic = true; SFX.ding();
+    showMsg('Klíč drží! Teď sežeň kosti a odemkni kotec.', 3);
+    trackOnce('klic-slepeny', 'klic-slepeny');
+  }
+}
+
+function zrzekDefeated() {
+  state = 'won'; wonT = 0;
+  zrzek.beam.visible = false; player.curse = 0;
+  SFX.win(); setPrompt('');
+  showMsg('Zrzek je poražen! Kletba je zlomená.', 4);
+  track('zrzek-porazen');
+}
+
+// ===================================================================
 // HRÁČ
 // ===================================================================
 const player = {
   pos: new THREE.Vector3(), yaw: 0, pitch: 0, stamina: 1, exhausted: false, crouch: false, flash: true,
-  inv: { sumak: false, tatarka: false, limca: 0, cure: false }, bob: 0, stepAcc: 0, eye: 1.6, hidden: null,
+  inv: {}, bob: 0, stepAcc: 0, eye: 1.6, hidden: null, curse: 0,
 };
+const emptyInv = () => CH2
+  ? { klic1: false, klic2: false, lepidlo: false, kost: 0, klic: false }
+  : { sumak: false, tatarka: false, limca: 0, cure: false };
 const keys = {};
 let godMode = false;
 
@@ -1117,7 +1753,7 @@ function updatePlayer(dt) {
   if (player.exhausted && player.stamina > .35) player.exhausted = false;
   const moving = f !== 0 || s !== 0;
   const running = (keys.ShiftLeft || keys.ShiftRight) && moving && f >= 0 && !player.crouch && !player.exhausted;
-  const speed = player.crouch ? 1.4 : running ? 5.0 : 2.8;
+  const speed = (player.crouch ? 1.4 : running ? 5.0 : 2.8) * (1 - player.curse * .45);
   player.stamina = running ? Math.max(0, player.stamina - dt * .22) : Math.min(1, player.stamina + dt * (moving ? .1 : .18));
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
   let mx = fx * f + rx * s, mz = fz * f + rz * s; const ml = Math.hypot(mx, mz);
@@ -1136,7 +1772,8 @@ function updatePlayer(dt) {
   player.eye += ((player.crouch ? 1.0 : 1.6) - player.eye) * Math.min(1, dt * 10);
   const bobY = Math.sin(player.bob) * (running ? .06 : .03);
   camera.position.set(player.pos.x, player.eye + bobY, player.pos.z);
-  camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob * .5) * (running ? .012 : .004));
+  const sway = player.curse * .14;   // kletba točí hlavou
+  camera.rotation.set(player.pitch + Math.sin(time * 1.7) * sway * .4, player.yaw + Math.sin(time * 1.1) * sway * .5, Math.sin(player.bob * .5) * (running ? .012 : .004) + Math.sin(time * 2.3) * sway);
 }
 
 function hideIn(w) {
@@ -1146,7 +1783,7 @@ function hideIn(w) {
   else front = new THREE.Vector3(w.pos.x, 0, w.pos.z + Math.sign(dz) * CELL);
   if (isSolid(toCell(front.x), toCell(front.z))) front = player.pos.clone();
   const yaw = Math.atan2(-(front.x - w.pos.x), -(front.z - w.pos.z));
-  const seen = bill.state === 'chase' && bill.sinceSeen < 1.2;
+  const seen = CH2 ? zrzek.state === 'curse' && zrzek.sinceSeen < 1.2 : bill.state === 'chase' && bill.sinceSeen < 1.2;
   const cam = new THREE.Vector3(w.pos.x + (front.x - w.pos.x) * .28, 0, w.pos.z + (front.z - w.pos.z) * .28);
   player.hidden = { w, front, yaw, seen, cam, prev: player.pos.clone() };
   player.yaw = yaw; player.pitch = 0;
@@ -1164,11 +1801,11 @@ function leaveHiding() {
 }
 
 function throwLimca() {
-  if (state !== 'play' || player.hidden || player.inv.limca <= 0) return;
-  player.inv.limca--;
-  trackOnce('limca-hod', 'limca-hod');
+  if (state !== 'play' || player.hidden || player.inv[THROWABLE] <= 0) return;
+  player.inv[THROWABLE]--;
+  trackOnce(THROWABLE + '-hod', THROWABLE + '-hod');
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-  const it = spawnItem('limca', 0, 0, { thrown: true, resting: false });
+  const it = spawnItem(THROWABLE, 0, 0, { thrown: true, resting: false });
   it.mesh.position.copy(camera.position).addScaledVector(dir, .4); it.mesh.position.y -= .2;
   it.vel = dir.multiplyScalar(9).add(new THREE.Vector3(0, 2.2, 0));
   it.landed = false;
@@ -1189,7 +1826,11 @@ function updateItems(dt) {
         m.position.y = .1;
         if (Math.abs(v.y) > 1.5) { SFX.clink(m.position); if (!it.landed) { it.landed = true; makeNoise(m.position, 12); } }
         v.y = -v.y * .3; v.x *= .55; v.z *= .55;
-        if (Math.hypot(v.x, v.z) < .35 && Math.abs(v.y) < .7) { it.resting = true; it.vel = null; m.rotation.set(0, Math.random() * 6, Math.PI / 2); m.position.y = .12; }
+        if (Math.hypot(v.x, v.z) < .35 && Math.abs(v.y) < .7) {
+          it.resting = true; it.vel = null;
+          const flat = it.type === 'kost';   // kost leží sama, láhev se položí na bok
+          m.rotation.set(0, Math.random() * 6, flat ? 0 : Math.PI / 2); m.position.y = flat ? 0 : .12;
+        }
       }
     } else if (!it.thrown) {
       it.phase += dt;
@@ -1224,8 +1865,16 @@ function updateInteract() {
     const lab = mixer.stage === 'done' ? '[E] Vzít lék z mixéru' : mixer.stage === 'blending' ? 'Mixér mixuje…' : mixer.stage === 'taken' ? '' : '[E] Položit přísady na mixér';
     if (lab) consider(mixer.pos, 3.3, .55, { label: lab, run: useMixer });
   }
-  consider(frontDoorPos, 3, .5, { label: '[E] Vstupní dveře', run: () => { SFX.locked(); showMsg('Zamčeno. Nejdřív musíš vyléčit Billa.', 2.5); } });
-  if (player.inv.cure) {
+  if (CH2) {
+    if (bench.stage !== 'done') for (const b of benches) consider(b, 3.0, .6, { label: bench.stage === 'gluing' ? 'Lepidlo schne…' : '[E] Slepit klíč lepidlem', run: useBench });
+    if (dog.state === 'caged') {
+      const ready = player.inv.klic && player.inv.kost > 0;
+      consider(kennelDoor.pos, 3.2, .6, ready
+        ? { label: '[E] Odemknout kotec a hodit psovi kost', run: releaseDog }
+        : { label: '[E] Kotec', run: () => { SFX.locked(); SFX.bark(); showMsg(player.inv.klic ? 'Bez kosti ho nepouštěj. Sežral by tě hned u dvířek.' : 'Zamčeno. Potřebuješ slepený klíč a aspoň jednu kost.', 3); } });
+    }
+  } else consider(frontDoorPos, 3, .5, { label: '[E] Vstupní dveře', run: () => { SFX.locked(); showMsg('Zamčeno. Nejdřív musíš vyléčit Billa.', 2.5); } });
+  if (!CH2 && player.inv.cure) {
     const head = bill.head.getWorldPosition(new THREE.Vector3()); head.y -= .6;
     consider(head, 2.4, .6, { label: '[E] Podat Billovi lék', run: giveCure });
   }
@@ -1238,11 +1887,15 @@ function interact() {
   currentAction.run();
 }
 function pickUp(it) {
-  if (it.type === 'limca') player.inv.limca++;
+  if (it.type === THROWABLE) player.inv[THROWABLE]++;
   else player.inv[it.type] = true;
   removeItem(it); SFX.pickup();
   trackOnce('predmet-' + it.type, 'predmet-' + it.type);
-  const n = { limca: 'Limča! Bill ji zbožňuje.', sumak: 'Šumák. Pořád to šumí.', tatarka: 'Tatarka. Kdo to sakra dává do léku?' };
+  const half = player.inv.klic1 && player.inv.klic2 ? 'Obě půlky klíče! Teď lepidlo a ponk.' : 'Půlka klíče. Kde je ta druhá?';
+  const n = {
+    limca: 'Limča! Bill ji zbožňuje.', sumak: 'Šumák. Pořád to šumí.', tatarka: 'Tatarka. Kdo to sakra dává do léku?',
+    klic1: half, klic2: half, lepidlo: 'Lepidlo. Drží úplně všechno.', kost: 'Kost. Pes by se za ni přetrhl.',
+  };
   showMsg(n[it.type] || '', 2);
 }
 function useMixer() {
@@ -1283,6 +1936,13 @@ function closeNote() { showScreen(null); state = 'play'; }
 let softlockT = 0;
 function checkSoftlock(dt) {
   softlockT -= dt; if (softlockT > 0) return; softlockT = 1;
+  if (CH2) {
+    // bez kosti nejde pes vypustit: když dojdou, jedna se objeví
+    if (dog.state !== 'caged' || player.inv.kost > 0 || items.some(i => i.type === 'kost' && i.alive)) return;
+    spawnItem('kost', ...ITEM_SPOTS[(Math.random() * ITEM_SPOTS.length) | 0]);
+    showMsg('Někde ve sklepě zapraskala kost…', 3);
+    return;
+  }
   if (mixer.stage !== 'idle') return;
   const onFloor = items.some(i => i.type === 'limca' && i.alive);
   const drinking = bill.state === 'limca' && bill.limca;
@@ -1295,30 +1955,39 @@ function checkSoftlock(dt) {
 // ===================================================================
 // KONEC HRY
 // ===================================================================
-let caughtT = 0, wonT = 0;
-function caught(reason) {
+let caughtT = 0, wonT = 0, catcher = bill;
+function caught(reason, who = bill, title = 'Bill tě dostal') {
   if (state === 'caught') return;
   if (player.hidden) leaveHiding();
-  state = 'caught'; caughtT = 0; showScreen(null);
-  document.getElementById('loseText').textContent = reason + ' Drahokam nikdy nespí.';
+  state = 'caught'; caughtT = 0; showScreen(null); catcher = who;
+  $('loseTitle').textContent = title;
+  $('loseText').textContent = who === bill ? reason + ' Drahokam nikdy nespí.' : reason;
+  // skok do obličeje: chytač se objeví přímo před hráčem
   const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-  bill.pos.set(player.pos.x + fwd.x * .85, 0, player.pos.z + fwd.z * .85);
-  bill.yaw = Math.atan2(-fwd.x, -fwd.z); bill.sit = 0; bill.speed = 0;
-  bill.arms[0].rotation.x = -1.6; bill.arms[1].rotation.x = -1.6;
-  setGemColor(0xff0000, 1.5);
+  const gap = who === dog ? 1.1 : .85;
+  who.pos.set(player.pos.x + fwd.x * gap, 0, player.pos.z + fwd.z * gap);
+  who.yaw = Math.atan2(-fwd.x, -fwd.z); who.speed = 0;
+  if (who === bill) {
+    bill.sit = 0;
+    bill.arms[0].rotation.x = -1.6; bill.arms[1].rotation.x = -1.6;
+    setGemColor(0xff0000, 1.5);
+  } else who.catchPose();
+  if (zrzek) zrzek.beam.visible = false;
+  if (mapOpen) toggleMap();
   SFX.scream();
-  track('bill-chytil');
+  if (who === dog) SFX.bite();
+  track(who === bill ? 'bill-chytil' : who === dog ? 'pes-kousl' : 'zrzek-otrok');
   setPrompt('');
 }
 function updateCaught(dt) {
   caughtT += dt;
-  bill.root.rotation.y = bill.yaw;
-  const head = bill.head.getWorldPosition(new THREE.Vector3());
+  catcher.root.rotation.y = catcher.yaw;
+  const head = catcher.head.getWorldPosition(new THREE.Vector3());
   camera.position.set(player.pos.x + (Math.random() - .5) * .08, player.eye + (Math.random() - .5) * .08, player.pos.z);
   camera.lookAt(head);
   camera.fov = 72 - Math.min(1, caughtT * 3) * 22; camera.updateProjectionMatrix();
   document.getElementById('flash').style.opacity = String(Math.max(0, .9 - caughtT * .5) * (Math.random() > .3 ? 1 : .4));
-  bill.head.rotation.z = Math.sin(caughtT * 40) * .12;
+  catcher.head.rotation.z = Math.sin(caughtT * 40) * .12;
   if (caughtT > 1.8) {
     state = 'lose'; camera.fov = 72; camera.updateProjectionMatrix();
     document.getElementById('flash').style.opacity = '0';
@@ -1336,7 +2005,18 @@ function giveCure() {
   SFX.win(); setPrompt('');
   track('bill-vylecen');
 }
+const WARM = new THREE.Color(0xffc070);
 function updateWon(dt) {
+  if (CH2) {
+    // kletba je zlomená: fialová světla zteplají
+    wonT += dt;
+    const k = Math.min(1, wonT / 3);
+    for (const l of lamps) { l.light.color.copy(l.color).lerp(WARM, k); l.light.intensity = l.base * (1 + k * .5); l.bulb.material.color.copy(l.light.color); }
+    hemi.intensity = HEMI_INT + k * 1.5; hemi.color.setHex(HEMI_COLOR).lerp(WARM, k);
+    scene.fog.density = FOG_DENSITY * (1 - k * .6);
+    if (wonT > 5 && state === 'won') { state = 'winScreen'; document.exitPointerLock?.(); showScreen('win'); hud(false); }
+    return;
+  }
   wonT += dt;
   bill.sit = Math.min(1, wonT * .7); bill.speed = 0;
   animateBill(dt);
@@ -1356,8 +2036,25 @@ function showMsg(t, dur = 2) { $('msg').textContent = t; $('msg').style.opacity 
 function setPrompt(t) { if (t !== lastPrompt) { $('prompt').textContent = t; lastPrompt = t; } }
 function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
 function hud(on) { $('hud').classList.toggle('show', on); }
+// sloty inventáře: [klíč, popisek, má?]
+const SLOTS = CH2 ? [
+  ['klic1', 'KLÍČ ½'], ['klic2', 'KLÍČ ½'], ['lepidlo', 'LEPIDLO'],
+  ['kost', i => `KOSTI ×${i.kost}`, i => i.kost > 0], ['klic', 'KLÍČ'],
+] : [
+  ['sumak', 'ŠUMÁK'], ['limca', i => `LIMČA ×${i.limca}`, i => i.limca > 0], ['tatarka', 'TATARKA'], ['cure', 'LÉK'],
+];
+$('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot" id="slot-${k}"></div>`).join('');
 function objective() {
   const i = player.inv;
+  if (CH2) {
+    if (!zrzekAlive()) return 'Zrzek je poražen.';
+    if (dog.state !== 'caged') return 'Schovej se ve skříni, dokud pes nerozkouše Zrzka.';
+    if (i.klic && i.kost > 0) return 'Odemkni kotec a vypusť psa.';
+    if (i.klic) return 'Sežeň kost pro psa.';
+    if (bench.stage === 'gluing') return 'Lepidlo schne…';
+    if (i.klic1 && i.klic2 && i.lepidlo) return 'Slep klíč na ponku v dílně. [M] mapa';
+    return 'Najdi dvě půlky klíče, lepidlo a kosti. [M] mapa';
+  }
   if (i.cure) return 'Podej lék Billovi. Nejlíp když pije limču.';
   if (mixer.stage === 'taken') return 'Bill je vyléčen.';
   if (mixer.stage === 'done') return 'Vezmi lék z mixéru.';
@@ -1368,19 +2065,34 @@ function objective() {
 function updateHUD(dt) {
   if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('msg').style.opacity = '0'; }
   const i = player.inv;
-  $('slot-sumak').classList.toggle('have', i.sumak);
-  $('slot-tatarka').classList.toggle('have', i.tatarka);
-  $('slot-limca').classList.toggle('have', i.limca > 0); $('slot-limca').textContent = `LIMČA ×${i.limca}`;
-  $('slot-cure').classList.toggle('have', i.cure);
+  for (const [k, text, has] of SLOTS) {
+    const el = $('slot-' + k);
+    el.classList.toggle('have', has ? has(i) : !!i[k]);
+    const t = typeof text === 'function' ? text(i) : text;
+    if (el.textContent !== t) el.textContent = t;
+  }
   $('objective').textContent = objective();
   $('staminaFill').style.width = (player.stamina * 100).toFixed(0) + '%';
   $('staminaFill').style.background = player.exhausted ? '#7a3020' : '#b8ad90';
   const ef = $('eyeFill'), et = $('eyeText');
-  if (player.hidden) { et.textContent = 'SKRYTÝ'; ef.style.width = '0%'; }
+  if (CH2) {
+    const cursing = zrzek.state === 'curse' && zrzek.sinceSeen < .3;
+    $('curseBox').style.display = player.curse > .01 ? 'block' : 'none';
+    $('curseFill').style.width = (player.curse * 100).toFixed(0) + '%';
+    $('curseHint').style.visibility = cursing || player.curse > .3 ? 'visible' : 'hidden';
+    $('curse').style.opacity = String(Math.min(1, player.curse * 1.1));
+    if (player.hidden) { et.textContent = 'SKRYTÝ'; ef.style.width = '0%'; }
+    else if (dog.state === 'chase') { et.textContent = '🐕 PES TĚ VIDÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
+    else if (!zrzekAlive()) { et.textContent = 'Zrzek je poražen'; ef.style.width = '0%'; }
+    else if (cursing) { et.textContent = '👁 ZRZEK TĚ PROKLÍNÁ'; ef.style.width = '100%'; ef.style.background = '#b040ff'; }
+    else if (zrzek.state === 'notice' || zrzek.state === 'investigate') { et.textContent = '👁 Zrzek něco slyšel'; ef.style.width = '50%'; ef.style.background = '#d8b040'; }
+    else { et.textContent = '👁'; ef.style.width = '0%'; }
+  } else if (player.hidden) { et.textContent = 'SKRYTÝ'; ef.style.width = '0%'; }
   else if (bill.state === 'chase') { et.textContent = '👁 BILL TĚ VIDÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
   else if (bill.state === 'limca') { et.textContent = '👁 Bill pije limču'; ef.style.width = '0%'; }
   else { et.textContent = '👁'; ef.style.width = (bill.awareness * 100).toFixed(0) + '%'; ef.style.background = '#d8b040'; }
-  if (DEBUG) $('debug').textContent = `stav: ${bill.state} ${bill.phase || ''}\nawareness: ${bill.awareness.toFixed(2)}\nvidí: ${bill.seeing.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  if (DEBUG && CH2) $('debug').textContent = `zrzek: ${zrzek.state}\npes: ${dog.state}\nkletba: ${player.curse.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  else if (DEBUG) $('debug').textContent = `stav: ${bill.state} ${bill.phase || ''}\nawareness: ${bill.awareness.toFixed(2)}\nvidí: ${bill.seeing.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
 }
 
 // zrnění
@@ -1393,23 +2105,48 @@ function drawGrain() {
 
 // světla a zvuková atmosféra
 let heartT = 0;
+let nightmare = false, nmWhisperT = 20, nmScratchT = 8;
 function updateAtmosphere(dt) {
+  const playing = state === 'play' || state === 'note';
   if (state !== 'won' && state !== 'winScreen') {
+    const nm = nightmare && playing;
     for (const l of lamps) {
       l.next -= dt;
-      if (l.next <= 0) { l.flick = .2 + Math.random() * .8; l.next = 2 + Math.random() * 9; }
-      if (l.flick > 0) { l.flick -= dt; l.light.intensity = Math.random() > .5 ? l.base : l.base * .05; }
-      else l.light.intensity = l.base * (.92 + Math.random() * .08);
+      if (l.next <= 0) { l.flick = .2 + Math.random() * .8; l.next = nm ? .5 + Math.random() * 3 : 2 + Math.random() * 9; }
+      const base = l.base * (nm ? .5 : 1);
+      if (l.flick > 0) { l.flick -= dt; l.light.intensity = Math.random() > .5 ? base : base * .05; }
+      else l.light.intensity = base * (.92 + Math.random() * .08);
       l.bulb.material.color.copy(l.color).multiplyScalar(l.light.intensity / l.base);
     }
+    if (CH2) {
+      // nightmare: hustší mlha, tma, víc zrnění, dýchající zorné pole, šepot a škrábání
+      scene.fog.density += ((nm ? FOG_DENSITY * 1.8 : FOG_DENSITY) - scene.fog.density) * Math.min(1, dt * 2);
+      hemi.intensity = HEMI_INT * (nm ? .4 : 1);
+      if (playing) { camera.fov = 72 + (nm ? Math.sin(time * .9) * 4 : 0); camera.updateProjectionMatrix(); }
+      if (nm) {
+        nmWhisperT -= dt;
+        if (nmWhisperT <= 0) { whisper(['Budeš můj otrok.', 'Vidím tě.', 'Pes má hlad.', 'Nikdy odsud neodejdeš.'][(Math.random() * 4) | 0], 'cs-CZ'); nmWhisperT = 18 + Math.random() * 20; }
+        nmScratchT -= dt;
+        if (nmScratchT <= 0) { SFX.scratch(); nmScratchT = 7 + Math.random() * 9; }
+      }
+    }
   }
-  fireLight.intensity = 20 + Math.random() * 10;
+  if (fireLight) fireLight.intensity = 20 + Math.random() * 10;
   if (!actx) return;
   updateListener();
-  const playing = state === 'play' || state === 'note';
-  const d = Math.hypot(player.pos.x - bill.pos.x, player.pos.z - bill.pos.z);
+  // nejbližší hrozba: Bill, nebo ve sklepě Zrzek a vypuštěný pes
+  let d, chase;
+  if (CH2) {
+    d = zrzekAlive() ? Math.hypot(player.pos.x - zrzek.pos.x, player.pos.z - zrzek.pos.z) : 99;
+    if (dog.state === 'chase' || dog.state === 'hunt') d = Math.min(d, Math.hypot(player.pos.x - dog.pos.x, player.pos.z - dog.pos.z));
+    chase = playing && (dog.state === 'chase' || zrzek.state === 'curse');
+    curseGain.gain.setTargetAtTime(playing ? player.curse * .5 : 0, actx.currentTime, .15);
+    droneGain.gain.setTargetAtTime(nightmare && playing ? .13 : .05, actx.currentTime, 1);
+  } else {
+    d = Math.hypot(player.pos.x - bill.pos.x, player.pos.z - bill.pos.z);
+    chase = bill.state === 'chase' && playing;
+  }
   const prox = Math.max(0, Math.min(1, 1 - (d - 2) / 12));
-  const chase = bill.state === 'chase' && playing;
   chaseGain.gain.setTargetAtTime(chase ? .22 : 0, actx.currentTime, chase ? .1 : 1.2);
   const intensity = playing ? Math.max(prox, chase ? 1 : 0) : 0;
   if (intensity > .05) {
@@ -1417,6 +2154,66 @@ function updateAtmosphere(dt) {
     if (heartT <= 0) { SFX.heart(.3 + intensity * .7); heartT = 1.3 - intensity * .85; }
   }
 }
+function toggleNightmare() {
+  nightmare = !nightmare;
+  $('nightmare').style.display = nightmare ? 'block' : 'none';
+  $('nmTag').style.display = nightmare ? 'block' : 'none';
+  $('grain').style.opacity = nightmare ? '.14' : '';
+  if (!nightmare) { camera.fov = 72; camera.updateProjectionMatrix(); }
+  showMsg(nightmare ? 'NIGHTMARE MÓD ZAPNUT' : 'Nightmare mód vypnut', 2);
+  if (nightmare) { SFX.sting(); trackOnce('nightmare', 'nightmare'); }
+}
+
+// ===================================================================
+// MAPA SKLEPA (kapitola 2, klávesa M): Billova ručně kreslená mapa
+// ===================================================================
+let mapOpen = false, mapBase = null, mapCell = 0;
+const MAP_LABELS = [
+  [7, 2.6, 'Zrzkovo doupě'], [21, 3.2, 'Sklad'], [35, 4.6, 'KOTEC'], [6, 20, 'Dílna'], [22.5, 15, 'Krypta'],
+  [39, 15.2, 'Kotelna'], [8, 31.5, 'Sklad'], [22.5, 29.5, 'Schody'], [37, 28.6, 'Vinný sklep'],
+];
+function buildMapBase() {
+  mapCell = Math.max(6, Math.floor(Math.min((innerWidth - 32) / (W + 2), (innerHeight - 70) / (H + 2), 18)));
+  const cw = (W + 2) * mapCell, chh = (H + 2) * mapCell + 34;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = chh;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#d6cdaa'; g.fillRect(0, 0, cw, chh);
+  const ox = mapCell, oy = mapCell;
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    const ch = MAP[r][c], x = ox + c * mapCell, y = oy + r * mapCell;
+    if (ch === '#') { g.fillStyle = '#2a1d10'; g.fillRect(x, y, mapCell, mapCell); }
+    else if (ch === 'K') { g.fillStyle = '#6a4020'; g.fillRect(x + 2, y + 2, mapCell - 4, mapCell - 4); }
+    else if (ch === 'g' || ch === 'O') {
+      g.strokeStyle = '#8a1010'; g.lineWidth = 1.5;
+      for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x + k * mapCell / 4, y); g.lineTo(x + k * mapCell / 4, y + mapCell); g.stroke(); }
+    }
+    else if (ch === 'W') { g.fillStyle = '#8a6030'; g.fillRect(x + 1, y + 1, mapCell - 2, mapCell - 2); }
+    else if (ch === 'C') { g.fillStyle = '#6a2a90'; g.beginPath(); g.arc(x + mapCell / 2, y + mapCell / 2, mapCell * .4, 0, 7); g.fill(); }
+    else if ('xpbA'.includes(ch)) { g.fillStyle = 'rgba(60,40,20,.45)'; g.fillRect(x + 1, y + 1, mapCell - 2, mapCell - 2); }
+  }
+  g.font = `bold ${Math.max(10, mapCell * .8)}px "Bradley Hand", "Segoe Print", cursive`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const [c, r, t] of MAP_LABELS) { g.fillStyle = t === 'KOTEC' ? '#8a1010' : '#3a2a1a'; g.fillText(t, ox + c * mapCell + mapCell / 2, oy + r * mapCell); }
+  g.font = `${Math.max(10, mapCell * .7)}px "Courier New", monospace`; g.fillStyle = '#3a2a1a';
+  g.fillText('Mapa sklepa od Billa  ·  ▲ ty  ·  ■ skříň  ·  [M] zavřít', cw / 2, chh - 20);
+  mapBase = cv;
+  const m = $('map'); m.width = cw; m.height = chh;
+}
+function toggleMap() {
+  mapOpen = !mapOpen;
+  if (mapOpen) { buildMapBase(); trackOnce('mapa', 'mapa'); SFX.pickup(); }
+  $('map').style.display = mapOpen ? 'block' : 'none';
+}
+function drawMap() {
+  if (!mapOpen) return;
+  const g = $('map').getContext('2d');
+  g.drawImage(mapBase, 0, 0);
+  const x = mapCell + player.pos.x / CELL * mapCell + mapCell / 2, y = mapCell + player.pos.z / CELL * mapCell + mapCell / 2;
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw), s = mapCell * .7;
+  g.fillStyle = '#c00'; g.beginPath();
+  g.moveTo(x + fx * s, y + fz * s); g.lineTo(x - fx * s * .6 - fz * s * .55, y - fz * s * .6 + fx * s * .55); g.lineTo(x - fx * s * .6 + fz * s * .55, y - fz * s * .6 - fx * s * .55);
+  g.fill();
+}
+addEventListener('resize', () => { if (mapOpen) buildMapBase(); });
 
 // ===================================================================
 // NOVÁ HRA
@@ -1424,10 +2221,15 @@ function updateAtmosphere(dt) {
 function newRun() {
   for (const it of [...items]) removeItem(it);
   const spots = [...ITEM_SPOTS].sort(() => Math.random() - .5);
-  ['sumak', 'tatarka', 'limca', 'limca', 'limca'].forEach((t, i) => spawnItem(t, ...spots[i]));
-  spawnItem('limca', ...FRIDGE_SPOT);
-  mixer.stage = 'idle'; mixer.t = 0; mixer.liquid.visible = false; mixer.liquid.material.emissive.setHex(0x103010);
-  Object.assign(player.inv, { sumak: false, tatarka: false, limca: 0, cure: false });
+  if (CH2) {
+    ['klic1', 'klic2', 'lepidlo', 'kost', 'kost', 'kost'].forEach((t, i) => spawnItem(t, ...spots[i]));
+    newRunCh2();
+  } else {
+    ['sumak', 'tatarka', 'limca', 'limca', 'limca'].forEach((t, i) => spawnItem(t, ...spots[i]));
+    spawnItem('limca', ...FRIDGE_SPOT);
+    mixer.stage = 'idle'; mixer.t = 0; mixer.liquid.visible = false; mixer.liquid.material.emissive.setHex(0x103010);
+  }
+  player.inv = emptyInv(); player.curse = 0;
   player.pos.set(PLAYER_START[0] * CELL, 0, PLAYER_START[1] * CELL);
   player.yaw = 0; player.pitch = 0; player.stamina = 1; player.exhausted = false; player.flash = true; player.eye = 1.6;
   if (player.hidden) leaveHiding();
@@ -1436,10 +2238,27 @@ function newRun() {
   bill.state = 'patrol'; setGemColor(GEM_COLORS.patrol); bill.bottle.visible = false;
   bill.awareness = 0; bill.sinceSeen = 99; bill.sit = 0; bill.wait = 4; bill.path = null; bill.limca = null; bill.phase = '';
   bill.faceMat.map = FACE_CURSED; bill.faceMat.needsUpdate = true;
-  hemi.intensity = 1.4; hemi.color.setHex(0x3a4458); scene.fog.density = FOG_DENSITY;
+  hemi.intensity = HEMI_INT; hemi.color.setHex(HEMI_COLOR); scene.fog.density = FOG_DENSITY;
   camera.fov = 72; camera.updateProjectionMatrix();
   $('flash').style.opacity = '0'; $('hideOverlay').style.display = 'none';
   msgTimer = 0; $('msg').style.opacity = '0';
+}
+function newRunCh2() {
+  bill.root.visible = false;   // Bill zůstal nahoře ve vile
+  const z = zrzek;
+  z.pos.set(ZRZEK_START[0] * CELL, 0, ZRZEK_START[1] * CELL); z.yaw = 0;
+  Object.assign(z, { state: 'patrol', path: null, goal: null, wait: 4, look: 0, sinceSeen: 99, phaseT: 0, cast: 0, fall: 0 });
+  z.body.rotation.x = 0; z.body.position.set(0, 0, 0); z.beam.visible = false;
+  const d = dog;
+  d.pos.set(DOG_START[0] * CELL, 0, DOG_START[1] * CELL); d.yaw = 0;
+  Object.assign(d, { state: 'caged', path: null, goal: null, wait: 1, sinceSeen: 99, phaseT: 0, target: null });
+  d.bone.visible = false; d.body.rotation.x = 0;
+  openCells.clear();
+  kennelDoor.open = 0; kennelDoor.opening = false; kennelDoor.group.rotation.y = 0;
+  bench.stage = 'idle'; bench.t = 0;
+  for (const l of lamps) { l.light.color.copy(l.color); l.light.intensity = l.base; }
+  $('curse').style.opacity = '0'; $('curseBox').style.display = 'none';
+  if (mapOpen) toggleMap();
 }
 
 // ===================================================================
@@ -1448,11 +2267,53 @@ function newRun() {
 let state = 'title', time = 0;
 function lock() { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
 
+if (CH2) {
+  document.title = 'Mrtvolný Bill: Kapitola 2';
+  $('title').querySelector('.sub').innerHTML = '<b style="color:#c070ff">Kapitola 2: Zrzek čaroděj</b><br>Bill je vyléčený. Ten, kdo ho proklel, ale pořád sedí ve sklepě.';
+  $('title').querySelector('.controls').innerHTML =
+    '<b>WASD</b> pohyb · <b>myš</b> rozhlížení · <b>Shift</b> běh · <b>C</b> plížení<br>' +
+    '<b>E</b> / <b>levé tlačítko</b> sebrat, použít, schovat se · <b>F</b> baterka<br>' +
+    '<b>G</b> / <b>pravé tlačítko</b> hodit kost · <b>Mezerník</b> bránit se kletbě<br>' +
+    '<b>M</b> mapa sklepa · <b>N</b> nightmare mód · <b>Esc</b> pauza';
+  $('intro').querySelector('.story').innerHTML =
+    'Billa jsi vyléčil. Teď musíš porazit <em>Zrzka čaroděje</em>, který ho proklel. Schovává se ve sklepě pod vilou.<br><br>' +
+    'Bill ti dal <em>mapu sklepa</em> (klávesa <em>M</em>). Najdi dvě <em>půlky klíče</em> a <em>lepidlo</em> a slep klíč na ponku v dílně. ' +
+    'Sežeň <em>kosti</em>, odemkni kotec a vypusť <em>divokého bílého německého ovčáka</em>. Má veliké zuby a kouše každého, i tebe.<br><br>' +
+    'Až ho pustíš, zalez do <em>skříně</em> a počkej, až pes rozkouše Zrzka.<br><br>' +
+    'Když tě Zrzek uvidí, začne tě proklínat. Nepodlehni! Mačkej <em>MEZERNÍK</em> a uteč mu z očí, jinak budeš navždy jeho otrok.';
+  $('intro').querySelector('.blink').textContent = 'KLIKNI A SEJDI DO SKLEPA';
+  $('winTitle').textContent = 'Zrzek je poražen';
+  $('winText').innerHTML = 'Pes rozkousal Zrzka i jeho hůl. Fialová světla zhasla a kletba je navždy pryč.<br>' +
+    'Po schodech seběhl Bill s limčou v ruce. „Hodnej pejsek,“ řekl. „A ty taky.“';
+  $('winNext').textContent = 'KLIKNI PRO NOVOU HRU';
+  $('chapterBtn').textContent = '◀ KAPITOLA 1';
+  $('chapterBtn').style.display = 'inline-block';
+} else if (unlocked2) {
+  $('chapterBtn').textContent = '▶ KAPITOLA 2: ZRZEK ČARODĚJ';
+  $('chapterBtn').style.display = 'inline-block';
+}
+$('chapterBtn').addEventListener('click', e => { e.stopPropagation(); location.href = chapterUrl(CH2 ? 1 : 2); });
+
 $('title').addEventListener('click', () => { initAudio(); showScreen('intro'); state = 'intro'; });
-$('intro').addEventListener('click', () => { trackOnce('hra-start', 'hra-start'); newRun(); state = 'play'; showScreen(null); hud(true); lock(); showMsg('Najdi šumák, limču a tatarku.', 3); });
+$('intro').addEventListener('click', () => {
+  trackOnce(CH2 ? 'kap2-start' : 'hra-start', CH2 ? 'kap2-start' : 'hra-start');
+  newRun(); state = 'play'; showScreen(null); hud(true); lock();
+  showMsg(CH2 ? 'Najdi dvě půlky klíče, lepidlo a kosti.' : 'Najdi šumák, limču a tatarku.', 3);
+});
 $('pause').addEventListener('click', () => lock());
 $('note').addEventListener('click', () => { if (state === 'note') closeNote(); });
-for (const id of ['lose', 'win']) $(id).addEventListener('click', () => { trackOnce('nova-hra', 'nova-hra'); newRun(); state = 'play'; showScreen(null); hud(true); lock(); });
+$('lose').addEventListener('click', restart);
+$('win').addEventListener('click', () => {
+  if (CH2) return restart();
+  // po vyléčení Billa pokračuje kapitola 2 (nová stránka, vlastní mapa)
+  try { localStorage.setItem('mb:kapitola2', '1'); } catch (e) { /* bez úložiště */ }
+  trackOnce('kap2-pokracovat', 'kap2-pokracovat');
+  setTimeout(() => { location.href = chapterUrl(2); }, 150);   // ať stihne odejít měření
+});
+function restart() {
+  trackOnce(CH2 ? 'kap2-nova-hra' : 'nova-hra', CH2 ? 'kap2-nova-hra' : 'nova-hra');
+  newRun(); state = 'play'; showScreen(null); hud(true); lock();
+}
 
 let pausedFrom = 'play';
 document.addEventListener('pointerlockchange', () => {
@@ -1476,9 +2337,19 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyG') throwLimca();
   if (e.code === 'KeyF' && state === 'play' && !player.hidden) { player.flash = !player.flash; flashlight.visible = player.flash; sfxNoise(master, { freq: 2000, q: 4, vol: .1, dur: .05 }); }
+  if (CH2 && e.code === 'Space' && !e.repeat) resistCurse();
+  if (CH2 && e.code === 'KeyM' && state === 'play') toggleMap();
+  if (CH2 && e.code === 'KeyN' && state === 'play') toggleNightmare();
+  if (DEBUG && e.code === 'KeyL') location.href = chapterUrl(CH2 ? 1 : 2);   // přepnout kapitolu
   if (DEBUG && e.code === 'KeyP') godMode = !godMode;
-  if (DEBUG && e.code === 'KeyO') { Object.assign(player.inv, { sumak: true, tatarka: true, limca: player.inv.limca + 3 }); }
-  if (DEBUG && e.code === 'KeyI') { player.pos.set(bill.pos.x + 3, 0, bill.pos.z); collideCircle(player.pos, .3); }
+  if (DEBUG && e.code === 'KeyO') {
+    if (CH2) Object.assign(player.inv, { klic1: true, klic2: true, lepidlo: true, kost: player.inv.kost + 3 });
+    else Object.assign(player.inv, { sumak: true, tatarka: true, limca: player.inv.limca + 3 });
+  }
+  if (DEBUG && e.code === 'KeyI') {
+    if (CH2) player.pos.set(kennelDoor.c * CELL, 0, (kennelDoor.r + 1) * CELL); else player.pos.set(bill.pos.x + 3, 0, bill.pos.z);
+    collideCircle(player.pos, .3);
+  }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -1489,26 +2360,42 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // ===================================================================
 newRun();
 // pohled na titulní obrazovce
-player.pos.set(15 * CELL, 0, 13 * CELL); player.yaw = 0;
+if (CH2) { player.pos.set(22 * CELL, 0, 12 * CELL); } else player.pos.set(15 * CELL, 0, 13 * CELL);
+player.yaw = 0;
+function updateEnemies(dt) {
+  if (!CH2) return updateBill(dt);
+  updateZrzek(dt);
+  if (state === 'caught') return;
+  updateDog(dt);
+}
+function updateCh2World(dt) {
+  if (!CH2) return;
+  for (const c of cauldrons) c.material.color.setHSL(.78 + Math.sin(time * 2 + c.id) * .03, .9, .4 + Math.sin(time * 5 + c.id) * .08);
+  updateBench(dt);
+}
 let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (now - last) / 1000); last = now; time += dt;
   if (state === 'play' || state === 'note') {
-    updatePlayer(dt); updateItems(dt); updateMixer(dt);
-    updateBill(dt);
+    updatePlayer(dt); updateItems(dt); updateMixer(dt); updateCh2World(dt);
+    updateEnemies(dt);
+    if (CH2) updateCurse(dt);
     if (state === 'play' || state === 'note') { updateInteract(); checkSoftlock(dt); }
   } else if (state === 'caught') updateCaught(dt);
-  else if (state === 'won') { updatePlayer(dt); updateWon(dt); updateItems(dt); }
+  else if (state === 'won') {
+    updatePlayer(dt); updateWon(dt); updateItems(dt);
+    if (CH2) { animateZrzek(dt); animateDog(dt); setPrompt(''); }
+  }
   else if (state === 'title' || state === 'intro') {
     player.yaw = Math.sin(time * .15) * .6;
     camera.position.set(player.pos.x, 1.6, player.pos.z); camera.rotation.set(0, player.yaw, 0);
-    updateBill(dt);
+    updateEnemies(dt); updateCh2World(dt);
   }
-  updateAtmosphere(dt); updateHUD(dt); drawGrain();
+  updateAtmosphere(dt); updateHUD(dt); drawGrain(); drawMap();
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
-window.__game = { scene, camera, hemi, flashlight, bill, player, get items() { return items; }, mixer: () => mixer, get state() { return state; } };
+window.__game = { scene, camera, hemi, flashlight, bill, zrzek, dog, player, get items() { return items; }, mixer: () => mixer, get state() { return state; } };
 </script>
 </body>

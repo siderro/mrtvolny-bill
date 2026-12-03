@@ -26,12 +26,35 @@ Posíláme jen název události. Nikdy text, obsah formulářů, e-maily ani jin
 | `lek-hotovy` | mixér dokončí lék | = path | 1× za relaci |
 | `bill-chytil` | prohra (Bill chytí hráče) | = path | při každé prohře |
 | `bill-vylecen` | výhra (podání léku) | = path | při každé výhře |
-| `nova-hra` | restart z obrazovky výhry/prohry | = path | 1× za relaci |
+| `nova-hra` | restart z obrazovky prohry (z výhry se pokračuje do kapitoly 2) | = path | 1× za relaci |
 
 „1× za relaci“ = klíč v `sessionStorage` (záložně `Set` v paměti), takže číslo ≈ počet návštěv, ne počet akcí.
 
 **Trychtýř:** návštěvy → `hra-start` → `predmet-*` → `lek-hotovy` → `bill-vylecen`.
 **Obtížnost:** poměr `bill-chytil` : `bill-vylecen`.
+
+### Kapitola 2 (Zrzek čaroděj, `?kapitola=2`)
+Kapitola 2 je stejná stránka s parametrem `?kapitola=2`. Kvůli `path: () => location.pathname` se její zobrazení počítá do `/` spolu s kapitolou 1. Kolik lidí do ní došlo, ukazuje `kap2-start`.
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `kap2-pokracovat` | klik na obrazovce výhry kapitoly 1 (přechod do kapitoly 2) | 1× za relaci |
+| `kap2-start` | klik „Sejdi do sklepa“ | 1× za relaci |
+| `predmet-klic1`, `predmet-klic2`, `predmet-lepidlo`, `predmet-kost` | první sebrání daného předmětu | 1× za relaci |
+| `vzkaz-doupe`, `vzkaz-sklad`, `vzkaz-kotec`, `vzkaz-dilna`, `vzkaz-sklep` | přečtení daného vzkazu | 1× za relaci na vzkaz |
+| `klic-slepeny` | klíč slepený na ponku | 1× za relaci |
+| `kost-hod` | první hozená kost | 1× za relaci |
+| `pes-vypusten` | odemčení kotce | 1× za relaci |
+| `mapa` | první otevření mapy (M) | 1× za relaci |
+| `nightmare` | první zapnutí nightmare módu (N) | 1× za relaci |
+| `skrin` | sdílené s kapitolou 1 | 1× za relaci |
+| `zrzek-otrok` | prohra: kletba, dotek Zrzka, nebo tě viděl vlézt do skříně | při každé prohře |
+| `pes-kousl` | prohra: pes tě rozkousal | při každé prohře |
+| `zrzek-porazen` | výhra (pes rozkousal Zrzka) | při každé výhře |
+| `kap2-nova-hra` | restart kapitoly 2 | 1× za relaci |
+
+**Trychtýř kapitoly 2:** `kap2-start` → `predmet-klic*` → `klic-slepeny` → `pes-vypusten` → `zrzek-porazen`.
+**Obtížnost:** `zrzek-otrok` + `pes-kousl` : `zrzek-porazen`.
 
 ## UTM konvence
 Odkazy, které sami šíříme:
