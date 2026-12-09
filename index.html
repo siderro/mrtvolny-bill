@@ -39,6 +39,13 @@
   #curse { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120,0,180,0) 25%, rgba(110,0,170,.85) 100%); }
   #nightmare { position: fixed; inset: 0; pointer-events: none; display: none; background: radial-gradient(ellipse at center, rgba(60,0,0,0) 30%, rgba(40,0,10,.95) 100%); mix-blend-mode: multiply; }
   #map { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-.6deg); display: none; pointer-events: none; box-shadow: 0 0 40px #000; max-width: calc(100% - 32px); }
+  #bars { position: fixed; inset: 0; pointer-events: none; display: none; }
+  #bars.show { display: block; }
+  #bars::before, #bars::after { content: ''; position: absolute; left: 0; right: 0; height: 11%; background: #000; }
+  #bars::before { top: 0; }
+  #bars::after { bottom: 0; }
+  #skipHint { position: absolute; right: 20px; bottom: 4%; font-size: 13px; color: #8a8068; letter-spacing: 1px; z-index: 1; }
+  #fade { position: fixed; inset: 0; pointer-events: none; background: #000; opacity: 0; }
   .chbtn { display: inline-block; margin: 18px 6px 0; padding: 8px 16px; border: 2px solid #6a3a8a; color: #d9a0ff; font-size: 16px; letter-spacing: 2px; background: rgba(40,10,60,.6); }
   .chbtn:hover { background: rgba(80,20,110,.8); }
 
@@ -79,6 +86,8 @@
 <div id="curse"></div>
 <div id="nightmare"></div>
 <canvas id="map"></canvas>
+<div id="bars"><div id="skipHint">[MEZERNÍK] přeskočit</div></div>
+<div id="fade"></div>
 
 <div id="hud">
   <div id="crosshair"></div>
@@ -587,6 +596,11 @@ function addMesh(geo, mat, x, y, z, { cast = false, receive = true, ry = 0 } = {
   m.castShadow = cast; m.receiveShadow = receive; scene.add(m); return m;
 }
 const tmpM = new THREE.Matrix4();
+const wallInst = {};             // "c,r" → [InstancedMesh, index], aby šla zeď za běhu schovat
+function hideWall(c, r) {
+  const w = wallInst[c + ',' + r]; if (!w) return;
+  tmpM.makeScale(0, 0, 0); w[0].setMatrixAt(w[1], tmpM); w[0].instanceMatrix.needsUpdate = true;
+}
 
 (function buildWalls() {
   const normal = [], cellar = [];
@@ -602,7 +616,7 @@ const tmpM = new THREE.Matrix4();
   for (const [list, mat] of [[normal, CH2 ? MAT.scratched : MAT.wall], [cellar, CH2 ? MAT.scratched : MAT.concreteWall]]) {
     if (!list.length) continue;
     const im = new THREE.InstancedMesh(box(CELL, WALL_H, CELL), mat, list.length);
-    list.forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, WALL_H / 2, r * CELL); im.setMatrixAt(i, tmpM); });
+    list.forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, WALL_H / 2, r * CELL); im.setMatrixAt(i, tmpM); wallInst[c + ',' + r] = [im, i]; });
     im.castShadow = true; im.receiveShadow = true; scene.add(im);
   }
 })();
@@ -625,6 +639,7 @@ let mixer = null;                // { group, liquid, stage, t, pos }
 const wardrobes = [];            // { c, r, pos }
 const notes = [];                // { c, r, pos, text, mesh }
 let frontDoorPos = null;
+let frontDoor = null;            // { hinge, shaft, z } vstupní dveře a schodiště do sklepa za nimi
 const benches = [];              // pozice ponku (kapitola 2)
 const cauldrons = [];            // hladiny lektvaru v kotlích
 let kennelDoor = null;           // { group, c, r, pos, open }
@@ -738,10 +753,23 @@ const barSpots = [];             // [x, z] tyčí mříže
   g1.position.set(6 * CELL, 1.7, 7 * CELL + CELL / 2 + .01); scene.add(g1);
   const g2 = new THREE.Mesh(new THREE.PlaneGeometry(2, 1), new THREE.MeshLambertMaterial({ map: TEX.graffiti2, transparent: true }));
   g2.position.set(18 * CELL, 1.6, 10 * CELL + CELL / 2 + .01); scene.add(g2);
-  // vstupní dveře (zamčené)
-  const d = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.4), MAT.door);
-  d.position.set(15.5 * CELL, 1.2, 23 * CELL - CELL / 2 - .01); d.rotation.y = Math.PI; scene.add(d);
-  frontDoorPos = d.position.clone();
+  // vstupní dveře (zamčené): křídlo na pantu, otevře je až cutscéna po vyléčení Billa
+  const dx = 15.5 * CELL, dz = 23 * CELL - CELL / 2;
+  const hinge = new THREE.Group(); hinge.position.set(dx - .8, 0, dz - .03); scene.add(hinge);
+  const leaf = new THREE.Mesh(box(1.6, 2.4, .05), MAT.door); leaf.position.set(.8, 1.2, 0); hinge.add(leaf);
+  frontDoorPos = new THREE.Vector3(dx, 1.2, dz - .01);
+  // schodiště do sklepa za dveřmi; do cutscény je schované za zdí
+  const shaft = new THREE.Group(); shaft.visible = false; scene.add(shaft);
+  const put = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); shaft.add(m); };
+  for (const sx of [-1, 1]) {
+    put(box(1.7, WALL_H, CELL), MAT.wall, dx + sx * 1.65, WALL_H / 2, dz + CELL / 2);
+    put(box(.3, 9, 7), MAT.concreteWall, dx + sx * .95, -1.5, dz + CELL + 3.5);
+  }
+  put(box(1.6, WALL_H - 2.4, CELL), MAT.wall, dx, 2.4 + (WALL_H - 2.4) / 2, dz + CELL / 2);
+  put(box(1.9, .2, 7), MAT.black, dx, 2.5, dz + CELL + 3.5);
+  put(box(1.6, .2, 1), MAT.concrete, dx, -.1, dz + .5);
+  for (let k = 1; k <= 18; k++) put(box(1.6, .2, .34), MAT.concrete, dx, -k * .2 - .1, dz + 1 + (k - .5) * .32);
+  frontDoor = { hinge, shaft, z: dz };
 })();
 
 function buildMixer(x, z) {
@@ -1647,7 +1675,7 @@ function updateDog(dt) {
       actorFollow(d, dt, 3.4);
       if (zrzekAlive() && Math.hypot(zrzek.pos.x - d.pos.x, zrzek.pos.z - d.pos.z) < 1.3) {
         dogSetState('maul'); zrzekSetState('mauled');
-        SFX.scream(); showMsg('Sklepem se rozlehl strašný řev…', 3);
+        SFX.scream(); startDeadCam();
       }
       break;
     }
@@ -1670,7 +1698,7 @@ function updateDog(dt) {
       d.phaseT += dt;
       actorTurnTo(d, Math.atan2(zrzek.pos.x - d.pos.x, zrzek.pos.z - d.pos.z), dt, 8);
       d.barkT -= dt; if (d.barkT <= 0) { SFX.bite(); if (Math.random() < .4) SFX.growl(); d.barkT = .22 + Math.random() * .15; }
-      if (d.phaseT > 3.5) { zrzekSetState('dead'); dogSetState('done'); zrzekDefeated(); }
+      if (d.phaseT > 3.5) { zrzekSetState('dead'); dogSetState('done'); if (state !== 'cutscene') zrzekDefeated(); }
       break;
     }
   }
@@ -1956,6 +1984,118 @@ function checkSoftlock(dt) {
     spawnItem('limca', FRIDGE_SPOT[0], FRIDGE_SPOT[1]);
     showMsg('Odněkud ze sklepa cvakla lednice…', 3);
   }
+}
+
+// ===================================================================
+// CUTSCÉNY: kameru na chvíli převezme scénář. Jdou přeskočit mezerníkem nebo klikem.
+// def = { name, dur, update(t, dt), end() }; end() se volá po dohrání i po přeskočení
+// ===================================================================
+let cut = null;
+const ease = t => t * t * (3 - 2 * t);
+const clamp01 = t => Math.max(0, Math.min(1, t));
+const setFade = v => { $('fade').style.opacity = String(clamp01(v)); };
+function playCutscene(def) {
+  cut = { t: 0, ...def }; state = 'cutscene';
+  showScreen(null); hud(false); setPrompt('');
+  if (mapOpen) toggleMap();
+  $('bars').classList.add('show'); $('hideOverlay').style.display = 'none';
+  flashlight.visible = true;
+}
+function endCutscene(skipped) {
+  const c = cut; if (!c) return; cut = null;
+  $('bars').classList.remove('show');
+  camera.fov = 72; camera.updateProjectionMatrix();
+  if (skipped) track('cutscena-' + c.name + '-preskocena');
+  c.end();
+}
+function updateCutscene(dt) {
+  cut.t += dt; cut.update(cut.t, dt);
+  if (cut && cut.t >= cut.dur) endCutscene(false);
+}
+function skipCutscene() { if (state === 'cutscene' && cut && cut.t > .7) endCutscene(true); }
+
+// Kapitola 2: „dead cam“ na to, jak pes dostane Zrzka (hráč bývá ve skříni a neviděl by to)
+function startDeadCam() {
+  const z = zrzek.pos, mid = new THREE.Vector3((z.x + dog.pos.x) / 2, 1, (z.z + dog.pos.z) / 2);
+  // místo pro kameru: z boku, kde nestojí zeď ani nábytek a je vidět na Zrzka
+  const a0 = Math.atan2(dog.pos.x - z.x, dog.pos.z - z.z) + Math.PI / 2;
+  let from = null;
+  for (const rad of [4, 2.6, 1.6]) for (let k = 0; k < 8 && !from; k++) {
+    const a = a0 + k * Math.PI / 4, x = z.x + Math.sin(a) * rad, zz = z.z + Math.cos(a) * rad;
+    if (!isSolid(toCell(x), toCell(zz)) && lineOfSight(x, zz, z.x, z.z)) from = new THREE.Vector3(x, 2.2, zz);
+  }
+  if (from) collideCircle(from, .4); else from = new THREE.Vector3(z.x + .01, WALL_H - .2, z.z);
+  const to = from.clone().lerp(mid, .3); to.y = 1.8;
+  playCutscene({
+    name: 'zrzek', dur: 6.5,
+    update(t, dt) {
+      updateDog(dt); animateZrzek(dt);
+      const k = ease(clamp01(t / 5)), shake = t < 3.5 ? .05 : 0;
+      camera.position.lerpVectors(from, to, k);
+      camera.position.x += (Math.random() - .5) * shake; camera.position.y += (Math.random() - .5) * shake;
+      camera.lookAt(mid.x, 1.25 - k * .15, mid.z);
+      camera.fov = 72 - k * 8; camera.updateProjectionMatrix();
+      $('flash').style.opacity = String(t < 3.5 ? Math.random() * .25 : 0);
+      setFade((t - 5.9) / .6);
+    },
+    end() {
+      $('flash').style.opacity = '0'; setFade(0);
+      if (zrzek.state !== 'dead') { zrzekSetState('dead'); dogSetState('done'); }
+      if (player.hidden) leaveHiding(); else flashlight.visible = player.flash;
+      hud(true); zrzekDefeated();
+    },
+  });
+}
+
+// Kapitola 1: kamera doběhne ke vstupním dveřím, ty se otevřou a schody vedou dolů do tmy
+function startDoorScene() {
+  const A = new THREE.Vector3(frontDoorPos.x, 0, frontDoor.z - 1.6);
+  // trasa od hráče ke dveřím, narovnaná tam, kde se dá jít přímo
+  const cells = findPath(toCell(player.pos.x), toCell(player.pos.z), toCell(A.x), toCell(A.z)) || [];
+  const raw = [player.pos.clone(), ...cells.map(([c, r]) => new THREE.Vector3(c * CELL, 0, r * CELL)), A];
+  const pts = [raw[0]], acc = [0];
+  for (let i = 0; i < raw.length - 1;) {
+    let j = raw.length - 1;
+    while (j > i + 1 && !walkLine(raw[i].x, raw[i].z, raw[j].x, raw[j].z)) j--;
+    acc.push(acc[acc.length - 1] + raw[i].distanceTo(raw[j])); pts.push(raw[j]); i = j;
+  }
+  const L = acc[acc.length - 1];
+  const posAt = d => {
+    let i = 1; while (i < pts.length - 1 && acc[i] < d) i++;
+    return pts[i - 1].clone().lerp(pts[i], clamp01((d - acc[i - 1]) / Math.max(1e-4, acc[i] - acc[i - 1])));
+  };
+  const T1 = Math.max(.6, L / Math.max(8, L / 5)), T2 = T1 + 2.2, T3 = T2 + 5;
+  const hemi0 = hemi.intensity, fog0 = scene.fog.density;
+  let yaw = player.yaw, stepT = 0, creaked = false;
+  hideWall(15, 23); hideWall(16, 23); frontDoor.shaft.visible = true;
+  playCutscene({
+    name: 'dvere', dur: T3,
+    update(t, dt) {
+      animateBill(dt);
+      let p = A, y = 1.6, yawTo = Math.PI, pitch = 0, stride = 0;
+      if (t < T1) {
+        const d = ease(t / T1) * L, ahead = posAt(Math.min(L, d + 1.5));
+        p = posAt(d); stride = .28;
+        if (ahead.distanceTo(p) > .2) yawTo = Math.atan2(p.x - ahead.x, p.z - ahead.z);
+        y += Math.sin(t * 14) * .07;
+      } else if (t < T2) {
+        if (!creaked && t > T1 + .3) { creaked = true; SFX.locked(); SFX.creak(); }
+        frontDoor.hinge.rotation.y = -1.6 * ease(clamp01((t - T1 - .5) / 1.5));
+      } else {
+        const u = (t - T2) / (T3 - T2), z = A.z + u * 8.4, drop = Math.max(0, z - frontDoor.z - 1) * .625;
+        p = new THREE.Vector3(A.x, 0, z); stride = .45;
+        y += Math.sin(t * 9) * .05 - drop; pitch = -.35 * clamp01(drop);
+        hemi.intensity = hemi0 * (1 - u) + .1 * u;
+        scene.fog.density = fog0 + (FOG_DENSITY * 1.6 - fog0) * u;
+        setFade((u - .6) / .35);
+      }
+      let dy = yawTo - yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+      yaw += dy * Math.min(1, dt * 6);
+      camera.position.set(p.x, y, p.z); camera.rotation.set(pitch, yaw, 0);
+      if (stride) { stepT += dt; if (stepT > stride) { stepT = 0; SFX.step(t < T1, false); } }
+    },
+    end() { setFade(1); state = 'leaving'; location.href = chapterUrl(2); },
+  });
 }
 
 // ===================================================================
@@ -2291,7 +2431,7 @@ if (CH2) {
   $('winTitle').textContent = 'Zrzek je poražen';
   $('winText').innerHTML = 'Pes rozkousal Zrzka i jeho hůl. Fialová světla zhasla a kletba je navždy pryč.<br>' +
     'Po schodech seběhl Bill s limčou v ruce. „Hodnej pejsek,“ řekl. „A ty taky.“';
-  $('winNext').textContent = 'KLIKNI PRO NOVOU HRU';
+  $('winNext').textContent = CHAPTERS > 2 ? 'KLIKNI A POKRAČUJ NA PŮDU' : 'KLIKNI PRO NOVOU HRU';
 }
 // výběr z odemčených kapitol
 for (let n = 1; n <= CHAPTERS; n++) {
@@ -2312,11 +2452,15 @@ $('pause').addEventListener('click', () => lock());
 $('note').addEventListener('click', () => { if (state === 'note') closeNote(); });
 $('lose').addEventListener('click', restart);
 $('win').addEventListener('click', () => {
-  if (CH2) return restart();
-  // po vyléčení Billa pokračuje kapitola 2 (nová stránka, vlastní mapa)
-  unlock(2);
-  trackOnce('kap2-pokracovat', 'kap2-pokracovat');
-  setTimeout(() => { location.href = chapterUrl(2); }, 150);   // ať stihne odejít měření
+  if (state !== 'winScreen') return;
+  if (CHAPTER === CHAPTERS) return restart();
+  // další kapitola je nová stránka s vlastní mapou
+  const next = CHAPTER + 1;
+  unlock(next);
+  trackOnce(`kap${next}-pokracovat`, `kap${next}-pokracovat`);
+  if (CHAPTER === 1) { lock(); return startDoorScene(); }
+  state = 'leaving'; showScreen(null); setFade(1);
+  setTimeout(() => { location.href = chapterUrl(next); }, 300);   // ať stihne odejít měření
 });
 function restart() {
   trackOnce(CH2 ? 'kap2-nova-hra' : 'nova-hra', CH2 ? 'kap2-nova-hra' : 'nova-hra');
@@ -2339,17 +2483,20 @@ canvas.addEventListener('mousedown', e => {
   if (e.button === 0) interact();
   if (e.button === 2) throwLimca();
 });
+addEventListener('mousedown', skipCutscene);
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyG') throwLimca();
   if (e.code === 'KeyF' && state === 'play' && !player.hidden) { player.flash = !player.flash; flashlight.visible = player.flash; sfxNoise(master, { freq: 2000, q: 4, vol: .1, dur: .05 }); }
+  if (e.code === 'Space' && !e.repeat) skipCutscene();
   if (CH2 && e.code === 'Space' && !e.repeat) resistCurse();
   if (CH2 && e.code === 'KeyM' && state === 'play') toggleMap();
   if (CH2 && e.code === 'KeyN' && state === 'play') toggleNightmare();
   if (DEBUG && e.code === 'KeyL') location.href = chapterUrl(CHAPTER % CHAPTERS + 1);   // další kapitola
   if (DEBUG && e.code === 'KeyP') godMode = !godMode;
+  if (DEBUG && e.code === 'KeyK' && state === 'play') debugFinish();
   if (DEBUG && e.code === 'KeyO') {
     if (CH2) Object.assign(player.inv, { klic1: true, klic2: true, lepidlo: true, kost: player.inv.kost + 3 });
     else Object.assign(player.inv, { sumak: true, tatarka: true, limca: player.inv.limca + 3 });
@@ -2360,6 +2507,14 @@ addEventListener('keydown', e => {
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
+// debug: rovnou splnit cíl kapitoly (spustí závěrečnou cutscénu)
+function debugFinish() {
+  if (CH2) {
+    if (!zrzekAlive()) return;
+    openCells.add(kennelDoor.c + ',' + kennelDoor.r);
+    dog.pos.set(zrzek.pos.x + 1.8, 0, zrzek.pos.z); collideCircle(dog.pos, .35); dogSetState('hunt');
+  } else giveCure();
+}
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
@@ -2391,6 +2546,7 @@ function loop(now) {
     if (CH2) updateCurse(dt);
     if (state === 'play' || state === 'note') { updateInteract(); checkSoftlock(dt); }
   } else if (state === 'caught') updateCaught(dt);
+  else if (state === 'cutscene') updateCutscene(dt);
   else if (state === 'won') {
     updatePlayer(dt); updateWon(dt); updateItems(dt);
     if (CH2) { animateZrzek(dt); animateDog(dt); setPrompt(''); }
@@ -2404,6 +2560,6 @@ function loop(now) {
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
-window.__game = { scene, camera, hemi, flashlight, bill, zrzek, dog, player, get items() { return items; }, mixer: () => mixer, get state() { return state; } };
+window.__game = { scene, camera, hemi, flashlight, bill, zrzek, dog, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene };
 </script>
 </body>
