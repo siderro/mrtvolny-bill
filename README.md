@@ -21,4 +21,17 @@ Hraj se sluchátky.
 
 ## Lokálně
 Otevři `index.html` v prohlížeči, nebo spusť `python3 -m http.server` a jdi na `http://localhost:8000`.
-Debug režim: `index.html?debug` (P nesmrtelnost, O přísady, I teleport k Billovi).
+
+## Kapitoly
+1. **Mrtvolný Bill** (vila): uvař lék a podej ho Billovi.
+2. **Zrzek čaroděj** (sklep, `?kapitola=2`): slep klíč, vypusť psa a schovej se.
+3. **Půda** (`?kapitola=3`): najdi dřevo, plátno a držadlo, na pracovním stole stluč rogalo a vyskoč kulatým oknem. Hlídá tu slepá Billy, která jde po zvuku: plížení (C) je tiché, běh a vrzající prkna tě prozradí, hozená plechovka ji odláká.
+
+Mezi kapitolami běží krátké cutscény v enginu hry (mezerník nebo klik je přeskočí).
+
+## Debug režim
+`index.html?debug` (nic se neměří, všechny kapitoly jsou odemčené):
+- **Debug menu** vlevo dole (když není zamčená myš): pro každou kapitolu jde spustit hru, intro, závěrečnou cutscénu, obrazovku výhry i prohry. Scéna z jiné kapitoly se otevře jako `?kapitola=N&debug&scena=hra|intro|cutscena|vyhra|prohra` a spustí se prvním klikem.
+- **P** nesmrtelnost, **O** předměty, **I** teleport, **K** splnit kapitolu (spustí závěrečnou cutscénu), **L** další kapitola.
+
+Nápady na později: [docs/backlog.md](docs/backlog.md).

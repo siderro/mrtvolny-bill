@@ -30,7 +30,7 @@
   #eyeBar { width: 140px; height: 5px; margin: 4px auto 0; background: rgba(0,0,0,.6); border: 1px solid #3a3328; }
   #eyeFill { height: 100%; width: 0; background: #d8b040; }
   #debug { position: absolute; right: 16px; bottom: 16px; font-size: 12px; color: #7f7; text-align: right; white-space: pre; }
-  #slot-klic.have { color: #8dff9a; border-color: #3c9a48; }
+  #slot-klic.have, #slot-rogalo.have { color: #8dff9a; border-color: #3c9a48; }
   #curseBox { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); text-align: center; font-size: 13px; letter-spacing: 2px; color: #d9a0ff; display: none; }
   #curseBar { width: 200px; height: 7px; margin: 4px auto 0; background: rgba(0,0,0,.6); border: 1px solid #4a2a5a; }
   #curseFill { height: 100%; width: 0; background: #b040ff; }
@@ -46,6 +46,9 @@
   #bars::after { bottom: 0; }
   #skipHint { position: absolute; right: 20px; bottom: 4%; font-size: 13px; color: #8a8068; letter-spacing: 1px; z-index: 1; }
   #fade { position: fixed; inset: 0; pointer-events: none; background: #000; opacity: 0; }
+  #dbgMenu { position: fixed; left: 12px; bottom: 12px; padding: 8px 10px; background: rgba(0,20,0,.85); border: 1px solid #3a7a3a; color: #7f7; font-size: 12px; line-height: 1.9; text-align: left; cursor: default; }
+  #dbgMenu a { color: #cfc; margin-left: 8px; cursor: pointer; text-decoration: underline; }
+  #dbgMenu a:hover { color: #fff; }
   .chbtn { display: inline-block; margin: 18px 6px 0; padding: 8px 16px; border: 2px solid #6a3a8a; color: #d9a0ff; font-size: 16px; letter-spacing: 2px; background: rgba(40,10,60,.6); }
   .chbtn:hover { background: rgba(80,20,110,.8); }
 
@@ -161,7 +164,7 @@ import * as THREE from 'three';
 const PARAMS = new URLSearchParams(location.search);
 const DEBUG = PARAMS.has('debug');
 // Kapitola se volí při načtení stránky (?kapitola=2), každá má vlastní mapu i scénu.
-const CHAPTERS = 2;
+const CHAPTERS = 3;
 const CHAPTER = Math.min(CHAPTERS, Math.max(1, parseInt(PARAMS.get('kapitola'), 10) || 1));
 const CH2 = CHAPTER === 2, CH3 = CHAPTER === 3;
 const byCh = (a, b, c) => CH3 ? c : CH2 ? b : a;   // hodnota podle kapitoly
@@ -198,6 +201,7 @@ function trackOnce(key, path, title) {
 // c linka  M linka s mixérem  T stůl  b knihovna  B postel  K skříň (úkryt)
 // S gauč  t vana  p regál  F krb  R lednice  x bedny
 // Kapitola 2 navíc: W ponk  g mříže kotce  O dvířka kotce  H pes  Z Zrzek  C kotel  A oltář
+// Kapitola 3 navíc: W pracovní stůl  v vrzající prkno  Y komín
 // ===================================================================
 const MAP1 = [
   '################################',
@@ -262,10 +266,24 @@ const MAP2 = [
   '#K..............#K...........#........i.....K#',
   '##############################################',
 ];
-const MAP = CH2 ? MAP2 : MAP1;
+// Půda: dlouhá loď pod sedlovou střechou (hřeben vede podél řádku 5), kulaté okno je ve východním štítu.
+const MAP3 = [
+  '##################################',
+  '#x.i.#..v....K#....v...b#...i..xx#',
+  '#....#........#........b#........#',
+  '#.n..D...Y....D..TT.....D....v...#',
+  '#....#........#..TT..i..#........#',
+  '#P...v....v.......v..........n...#',
+  '#....#..i.....#.........#..v.....#',
+  '#.v..#....S...#...x..v..D........#',
+  '#....D........D...xx....#..i.....#',
+  '#WW..#.i..x..K#.n.....i.#K.....x.#',
+  '##################################',
+];
+const MAP = byCh(MAP1, MAP2, MAP3);
 const H = MAP.length, W = MAP[0].length;
 const CELL = 2.5, WALL_H = 3.0;
-const SOLID = new Set('#cMTbBKStpFRxWgOCA');
+const SOLID = new Set('#cMTbBKStpFRxWgOCAY');
 const SIGHT_BLOCK = new Set('#bKRp');
 const openCells = new Set();     // "c,r" průchozí navzdory mapě (otevřený kotec)
 
@@ -273,10 +291,14 @@ const cellAt = (c, r) => (r < 0 || r >= H || c < 0 || c >= W) ? '#' : MAP[r][c];
 const isSolid = (c, r) => SOLID.has(cellAt(c, r)) && !openCells.has(c + ',' + r);
 const toCell = v => Math.round(v / CELL);
 
-const NOTE_SLUGS = CH2
+const NOTE_SLUGS = CH3 ? { '2,3': 'billy', '16,9': 'rogalo', '29,5': 'okno' } : CH2
   ? { '3,8': 'doupe', '22,7': 'sklad', '42,3': 'kotec', '9,17': 'dilna', '2,31': 'sklep' }
   : { '7,4': 'kuchyn', '22,4': 'knihovna', '29,2': 'loznice', '14,13': 'hala' };
-const NOTES = CH2 ? {
+const NOTES = CH3 ? {
+  '2,3': 'Billy je Billova holka. Když Zrzek proklel Billa, proklel ji taky. Oči má zavázané a nevidí vůbec nic.<br><br>Zato SLYŠÍ ÚPLNĚ VŠECHNO. Každý krok, každé vrznutí prkna.<br><br>Plížit se! (C)',
+  '16,9': 'ROGALO, návod:<br><br>DŘEVO na kostru.<br>PLÁTNO na křídlo.<br>DRŽADLO, ať je se čeho držet.<br><br>Stlouct na pracovním stole. Pozor, kladivo dělá rámus. Pak se radši ztrať.',
+  '29,5': 'Dveře dolů se zabouchly. Jediná cesta ven je tohle kulaté okno.<br><br>Bez rogala je to čtyři patra dolů.<br><br>Když po tobě Billy půjde, hoď plechovku na druhou stranu. Půjde po zvuku.',
+} : CH2 ? {
   '3,8': 'Deník Zrzka čaroděje:<br><br>Billa jsem proklel, protože mi nedal napít limči. Ať je slepý navždy!<br><br>Kdo mi vleze do sklepa, toho proklenu taky. Bude můj otrok.',
   '22,7': 'Klíč od kotce jsem zlomil na dvě půlky a schoval je po sklepě. Toho čokla už nikdo nikdy nepustí.<br><br>— Z.',
   '42,3': 'BÍLÝ NĚMECKÝ OVČÁK.<br>NEKRMIT. NEPOUŠTĚT.<br><br>Kouše všechno, co se hýbe. A úplně nejvíc nesnáší zrzky.<br><br>Když ho pustíš, zalez do skříně a nevylézej.',
@@ -288,9 +310,10 @@ const NOTES = CH2 ? {
   '29,2': 'I C U.<br>I C U.<br>I SEE YOU.<br><br>Napsal si to na košili sám, aby nezapomněl, že pořád ještě vidí.',
   '14,13': 'Nevidí očima, ty má zašité. Vidí skrz ten kámen na klobouku.<br><br>Nelez mu do světla. Baterka ho láká. Když se plížíš potmě, přehlédne tě.<br><br>Ve skříních se dá schovat, jen tě nesmí vidět, jak do ní lezeš.',
 };
-const PATROL = CH2
+const PATROL = CH3 ? [[3,5],[9,5],[9,2],[10,8],[18,5],[19,2],[20,7],[28,3],[29,7],[31,5],[3,8]] : CH2
   ? [[7,7],[20,4],[24,8],[42,7],[10,11],[30,12],[6,17],[22,15],[27,20],[38,18],[12,23],[34,24],[8,28],[23,28],[36,31]]
   : [[4,4],[12,5],[21,3],[28,3],[8,8],[20,9],[28,8],[6,14],[15,14],[23,12],[28,12],[25,21],[15,19]];
+const CREAKY = new Set();        // "c,r" vrzajících prken (kapitola 3)
 const ITEM_SPOTS = [];
 const NOTE_SPOTS = [];
 let PLAYER_START = [15, 21], ZRZEK_START = [7, 6], DOG_START = [35, 4];
@@ -301,11 +324,18 @@ for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
   if (ch === 'P') PLAYER_START = [c, r];
   if (ch === 'Z') ZRZEK_START = [c, r];
   if (ch === 'H') DOG_START = [c, r];
+  if (ch === 'v') CREAKY.add(c + ',' + r);
 }
+const BILLY_START = [29, 3];
+// sedlová střecha půdy: výška stropu podle vzdálenosti od hřebene
+const ROOF_ZC = (H - 1) * CELL / 2, ROOF_RIDGE = 6.2, ROOF_SLOPE = (ROOF_RIDGE - 1.9) / (ROOF_ZC - CELL / 2);
+const roofY = z => ROOF_RIDGE - Math.abs(z - ROOF_ZC) * ROOF_SLOPE;
+const WINDOW_Y = 1.9, WINDOW_R = .85, GROUND_Y = -13;
 const FRIDGE_SPOT = [22, 17];
 const BILL_START = [27, 3];
 
 function floorType(c, r) {
+  if (CH3) return 'plank';
   if (CH2) return c <= 13 && r <= 9 ? 'wood' : 'concrete';
   if (c >= 1 && c <= 7 && r >= 1 && r <= 6) return 'tile';
   if (c >= 21 && c <= 25 && r >= 11 && r <= 15) return 'tile';
@@ -325,8 +355,8 @@ const RES_SCALE = 0.38;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
-const FOG_DENSITY = CH2 ? 0.07 : 0.06;
-const FOG_COLOR = CH2 ? 0x07030a : 0x030303;
+const FOG_DENSITY = byCh(0.06, 0.07, 0.06);
+const FOG_COLOR = byCh(0x030303, 0x07030a, 0x040507);
 scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
 
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 70);
@@ -341,7 +371,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const HEMI_COLOR = CH2 ? 0x3a2458 : 0x3a4458, HEMI_INT = CH2 ? 1.2 : 1.4;
+const HEMI_COLOR = byCh(0x3a4458, 0x3a2458, 0x2c3446), HEMI_INT = byCh(1.4, 1.2, 1.1);
 const hemi = new THREE.HemisphereLight(HEMI_COLOR, CH2 ? 0x160a1c : 0x1c120a, HEMI_INT);
 scene.add(hemi);
 
@@ -587,6 +617,48 @@ if (CH2) Object.assign(MAT, {
   brew: new THREE.MeshBasicMaterial({ color: 0x9a30ff }), flame: new THREE.MeshBasicMaterial({ color: 0xd070ff }),
 });
 
+// Kapitola 3: půda (prkna, střešní bednění, trámy, plátno)
+if (CH3) {
+  const boards = (base, dark, vertical) => (g, w, h) => {
+    for (let k = 0; k < 4; k++) {
+      const v = base + trnd() * 18, a = k * 16;
+      g.fillStyle = `rgb(${v + 14},${v + 4},${v - 10})`; vertical ? g.fillRect(a, 0, 16, h) : g.fillRect(0, a, w, 16);
+      g.fillStyle = 'rgba(0,0,0,.7)'; vertical ? g.fillRect(a, 0, 1, h) : g.fillRect(0, a, w, 1);
+      for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(0,0,0,.15)'; const b = a + 2 + (trnd() * 12 | 0), o = trnd() * 50 | 0, l = 8 + trnd() * 20 | 0; vertical ? g.fillRect(b, o, 1, l) : g.fillRect(o, b, l, 1); }
+      g.fillStyle = '#120e0a'; vertical ? (g.fillRect(a + 4, 3, 1, 1), g.fillRect(a + 11, h - 5, 1, 1)) : (g.fillRect(3, a + 4, 1, 1), g.fillRect(w - 5, a + 11, 1, 1));
+    }
+    stains(g, w, h, 3, dark);
+  };
+  Object.assign(TEX, {
+    plank: canvasTex(64, 64, boards(56, 'rgba(0,0,0,.4)', true)),
+    creaky: canvasTex(64, 64, (g, w, h) => {
+      boards(40, 'rgba(0,0,0,.5)', true)(g, w, h);
+      g.strokeStyle = 'rgba(0,0,0,.8)';
+      for (let k = 0; k < 3; k++) { let x = trnd() * w, y = trnd() * 20; g.beginPath(); g.moveTo(x, y); for (let i = 0; i < 6; i++) { x += (trnd() - .5) * 6; y += 7; g.lineTo(x, y); } g.stroke(); }
+    }),
+    roof: canvasTex(64, 64, boards(34, 'rgba(0,0,0,.55)', false)),
+    atticWall: canvasTex(64, 80, (g, w, h) => { boards(44, 'rgba(20,12,4,.55)', true)(g, w, h); speckle(g, w, h, 300, ['rgba(0,0,0,.3)']); }),
+    brick: canvasTex(64, 64, (g, w, h) => {
+      g.fillStyle = '#2a2420'; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 8) for (let x = ((y / 8) % 2) * 8 - 8; x < w; x += 16) { const v = 70 + trnd() * 40 | 0; g.fillStyle = `rgb(${v + 30},${v - 20},${v - 35})`; g.fillRect(x + 1, y + 1, 14, 6); }
+      stains(g, w, h, 4, 'rgba(0,0,0,.6)');
+    }),
+    canvas: canvasTex(32, 32, (g, w, h) => {
+      g.fillStyle = '#d8cfb4'; g.fillRect(0, 0, w, h);
+      g.fillStyle = 'rgba(90,70,40,.18)'; for (let i = 0; i < w; i += 2) { g.fillRect(i, 0, 1, h); g.fillRect(0, i, w, 1); }
+      stains(g, w, h, 2, 'rgba(110,80,40,.4)');
+    }),
+    plechovka: canvasTex(64, 32, (g, w, h) => label(g, w, h, 'FAZOLE', '#b8b8b0', '#a01818', 'bold 13px Arial')),
+  });
+  const gableTex = TEX.atticWall.clone(); gableTex.repeat.set(1 / CELL, 1 / WALL_H); gableTex.needsUpdate = true;
+  Object.assign(MAT, {
+    plank: lam({ map: TEX.plank }), creaky: lam({ map: TEX.creaky }), roof: lam({ map: TEX.roof, side: THREE.DoubleSide }),
+    atticWall: lam({ map: TEX.atticWall }), gable: lam({ map: gableTex, side: THREE.DoubleSide }), beam: lam({ map: TEX.woodDark }),
+    brick: lam({ map: TEX.brick }), canvas: lam({ map: TEX.canvas, side: THREE.DoubleSide, emissive: 0x141210 }),
+    benchTop: lam({ map: TEX.plank, color: 0xc0a080 }), bars: lam({ color: 0x2a2a2e }),
+  });
+}
+
 // ===================================================================
 // STAVBA VILY
 // ===================================================================
@@ -613,7 +685,7 @@ function hideWall(c, r) {
     }
     if (near) (conc ? cellar : normal).push([c, r]);
   }
-  for (const [list, mat] of [[normal, CH2 ? MAT.scratched : MAT.wall], [cellar, CH2 ? MAT.scratched : MAT.concreteWall]]) {
+  for (const [list, mat] of [[normal, byCh(MAT.wall, MAT.scratched, MAT.atticWall)], [cellar, CH2 ? MAT.scratched : MAT.concreteWall]]) {
     if (!list.length) continue;
     const im = new THREE.InstancedMesh(box(CELL, WALL_H, CELL), mat, list.length);
     list.forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, WALL_H / 2, r * CELL); im.setMatrixAt(i, tmpM); wallInst[c + ',' + r] = [im, i]; });
@@ -622,7 +694,7 @@ function hideWall(c, r) {
 })();
 
 (function buildFloors() {
-  const groups = { wood: [], tile: [], concrete: [] };
+  const groups = { wood: [], tile: [], concrete: [], plank: [] };
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (MAP[r][c] !== '#') groups[floorType(c, r)].push([c, r]);
   const geo = new THREE.PlaneGeometry(CELL, CELL); geo.rotateX(-Math.PI / 2);
   for (const k in groups) {
@@ -631,6 +703,7 @@ function hideWall(c, r) {
     groups[k].forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, 0, r * CELL); im.setMatrixAt(i, tmpM); });
     im.receiveShadow = true; scene.add(im);
   }
+  if (CH3) return;   // půda má místo stropu šikmou střechu (buildAttic)
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W * CELL, H * CELL), MAT.ceiling);
   ceil.rotation.x = Math.PI / 2; ceil.position.set((W - 1) * CELL / 2, WALL_H, (H - 1) * CELL / 2); scene.add(ceil);
 })();
@@ -644,6 +717,7 @@ const benches = [];              // pozice ponku (kapitola 2)
 const cauldrons = [];            // hladiny lektvaru v kotlích
 let kennelDoor = null;           // { group, c, r, pos, open }
 const barSpots = [];             // [x, z] tyčí mříže
+let attic = null;                // kapitola 3: { glider, wing, benchFront, windowPos, sky, moon, ... }
 
 (function buildFurniture() {
   const isBar = (c, r) => 'gO'.includes(cellAt(c, r));
@@ -726,6 +800,8 @@ const barSpots = [];             // [x, z] tyčí mříže
         brew.rotation.x = -Math.PI / 2; cauldrons.push(brew);
         break;
       }
+      case 'Y': addMesh(box(CELL - .5, 7, CELL - .5), MAT.brick, x, 3.5, z, { cast: true }); break;
+      case 'v': { const m = addMesh(new THREE.PlaneGeometry(CELL, CELL), MAT.creaky, x, .004, z); m.rotation.x = -Math.PI / 2; break; }
       case 'A':
         addMesh(box(CELL, 1.0, CELL - .4), MAT.stone, x, .5, z, { cast: true });
         for (let k = 0; k < 3; k++) {
@@ -741,6 +817,7 @@ const barSpots = [];             // [x, z] tyčí mříže
     barSpots.forEach(([bx, bz], i) => { tmpM.makeTranslation(bx, 1.1, bz); im.setMatrixAt(i, tmpM); });
     scene.add(im);
   }
+  if (CH3) return buildAttic();
   if (CH2) {
     const g1 = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshLambertMaterial({ map: TEX.graffitiZ, transparent: true }));
     g1.position.set(10 * CELL, 1.7, 10 * CELL + CELL / 2 + .01); scene.add(g1);
@@ -771,6 +848,79 @@ const barSpots = [];             // [x, z] tyčí mříže
   for (let k = 1; k <= 18; k++) put(box(1.6, .2, .34), MAT.concrete, dx, -k * .2 - .1, dz + 1 + (k - .5) * .32);
   frontDoor = { hinge, shaft, z: dz };
 })();
+
+// Kapitola 3: střecha, trámy, štíty s kulatým oknem
+function buildAttic() {
+  const x0 = -CELL / 2, x1 = (W - .5) * CELL, zc = ROOF_ZC, half = H * CELL / 2, ye = roofY(-CELL / 2);
+  const sl = Math.hypot(half, ROOF_RIDGE - ye);
+  const quad = (a, b, c, d, ur, vr) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...d], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, vr, ur, vr, ur, 0, 0, 0], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); return g;
+  };
+  // dvě střešní roviny a krokve pod nimi
+  const ang = Math.atan(ROOF_SLOPE), raf = new THREE.InstancedMesh(box(.14, .2, sl), MAT.beam, W * 2);
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), one = new THREE.Vector3(1, 1, 1), v = new THREE.Vector3();
+  for (const s of [-1, 1]) {
+    const ze = zc + s * half;
+    scene.add(new THREE.Mesh(quad([x0, ROOF_RIDGE, zc], [x1, ROOF_RIDGE, zc], [x1, ye, ze], [x0, ye, ze], W, sl / CELL), MAT.roof));
+    for (let c = 0; c < W; c++) {
+      e.set(s * ang, 0, 0); q.setFromEuler(e);
+      v.set(c * CELL + CELL / 2, (ROOF_RIDGE + ye) / 2 - .13, zc + s * half / 2);
+      tmpM.compose(v, q, one); raf.setMatrixAt(c * 2 + (s > 0 ? 1 : 0), tmpM);
+    }
+  }
+  scene.add(raf);
+  addMesh(box(W * CELL, .22, .22), MAT.beam, (x0 + x1) / 2, ROOF_RIDGE - .2, zc);
+  // vazné trámy se sloupkem k hřebeni
+  const tieY = 3.15, tieL = 2 * (ROOF_RIDGE - tieY) / ROOF_SLOPE;
+  for (let c = 2; c < W - 1; c += 3) {
+    addMesh(box(.2, .24, tieL), MAT.beam, c * CELL, tieY, zc);
+    addMesh(box(.16, ROOF_RIDGE - tieY, .16), MAT.beam, c * CELL, (ROOF_RIDGE + tieY) / 2, zc);
+  }
+  // štíty; ve východním je kulaté okno
+  const gable = (x, hole) => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-half, 0); sh.lineTo(half, 0); sh.lineTo(half, ye); sh.lineTo(0, ROOF_RIDGE); sh.lineTo(-half, ye); sh.closePath();
+    if (hole) { const h = new THREE.Path(); h.absarc(0, WINDOW_Y, WINDOW_R, 0, Math.PI * 2, true); sh.holes.push(h); }
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(sh, 24), MAT.gable);
+    m.rotation.y = Math.PI / 2; m.position.set(x, 0, zc); scene.add(m);
+  };
+  const gx = (W - 1.5) * CELL - .03;
+  gable(CELL / 2 + .03, false); gable(gx, true);
+  hideWall(W - 1, toCell(zc));
+  const frame = addMesh(new THREE.TorusGeometry(WINDOW_R, .09, 6, 20), MAT.beam, gx - .02, WINDOW_Y, zc); frame.rotation.y = Math.PI / 2;
+  const sky = addMesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ color: 0x0c1220, fog: false }), x1 + .3, WINDOW_Y, zc); sky.rotation.y = -Math.PI / 2;
+  const moon = new THREE.PointLight(0x6080c0, 14, 13, 1.5); moon.position.set(gx - 1.6, 2.3, zc); scene.add(moon);
+  // poklop, kterým jsi vylezl
+  addMesh(box(1.5, .05, 1.5), MAT.beam, PLAYER_START[0] * CELL, .025, PLAYER_START[1] * CELL);
+  // rogalo: jedno roste na pracovním stole, druhé drží hráč při letu
+  const bx = benches.reduce((a, b) => a + b.x, 0) / benches.length, bz = benches[0].z;
+  const glider = makeGlider(); glider.scale.setScalar(.4); glider.position.set(bx, 1.05, bz); glider.rotation.y = Math.PI / 2; glider.visible = false; scene.add(glider);
+  const wing = makeGlider(); wing.position.set(0, .55, -.35); wing.visible = false; camera.add(wing);
+  attic = {
+    glider, wing, sky, moon, benchFront: new THREE.Vector3(bx, 0, bz - CELL), windowPos: new THREE.Vector3(gx - .25, WINDOW_Y, zc),
+    boltT: 6, flash: 0, outside: null,
+  };
+}
+function makeGlider() {
+  const g = new THREE.Group(), fr = lam({ color: 0xb08850, emissive: 0x181008 });
+  // křídlo: trojúhelník špičkou dopředu
+  const tri = new THREE.BufferGeometry();
+  tri.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, -1.3, -2.4, 0, 1, 2.4, 0, 1], 3));
+  tri.setAttribute('uv', new THREE.Float32BufferAttribute([1.5, 3, 0, 0, 3, 0], 2));
+  tri.computeVertexNormals();
+  g.add(new THREE.Mesh(tri, MAT.canvas));
+  const bar = (w, h, d, x, y, z, ry = 0, rz = 0) => { const m = new THREE.Mesh(box(w, h, d), fr); m.position.set(x, y, z); m.rotation.set(0, ry, rz); g.add(m); };
+  bar(.05, .05, 2.3, 0, -.03, -.15);
+  for (const sx of [-1, 1]) {
+    bar(.05, .05, 3.32, sx * 1.2, -.03, -.15, sx * .807);
+    bar(.03, .875, .03, sx * .225, -.375, -.1, 0, sx * .54);
+  }
+  bar(.9, .035, .035, 0, -.75, -.1);
+  return g;
+}
 
 function buildMixer(x, z) {
   const g = new THREE.Group();
@@ -803,7 +953,10 @@ function addLamp(c, r, color = 0xffc070, intensity = 9, dist = 9) {
   lamps.push({ light, bulb, base: intensity, color: new THREE.Color(color), flick: 0, next: 1 + Math.random() * 6 });
 }
 let fireLight = null;
-if (CH2) {
+if (CH3) {
+  // pár slabých žárovek na vazných trámech, zbytek je tma
+  addLamp(8, 5, 0xffb070, 3, 7); addLamp(20, 5, 0xffa060, 3, 7); addLamp(29, 5, 0xffb070, 2.5, 7);
+} else if (CH2) {
   // ve sklepě svítí jen fialová světla
   addLamp(7, 5, 0xb040ff, 8); addLamp(21, 5, 0x8a40ff, 6); addLamp(36, 7.5, 0xa030ff, 7); addLamp(22, 11.5, 0x9050ff, 6);
   addLamp(6, 17.5, 0x9a40ff, 6); addLamp(22.5, 17.5, 0x7a30ff, 7); addLamp(39, 17.5, 0xb050ff, 6);
@@ -890,7 +1043,7 @@ function findPath(sc, sr, tc, tr) {
 // ===================================================================
 // AUDIO (Web Audio, vše syntetizované)
 // ===================================================================
-let actx = null, master, noiseBuf, billBus, billPanner, chaseGain, droneGain, dogBus, dogPanner, curseGain;
+let actx = null, master, noiseBuf, billBus, billPanner, chaseGain, droneGain, dogBus, dogPanner, curseGain, rainGain;
 function initAudio() {
   if (actx) { actx.resume(); return; }
   actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -915,6 +1068,13 @@ function initAudio() {
   const amg = actx.createGain(); amg.gain.value = .5; amo.connect(amg); amg.connect(am.gain);
   co.connect(cf); cf.connect(am); am.connect(chaseGain); co.start(); amo.start();
   const c2 = actx.createOscillator(); c2.type = 'sawtooth'; c2.frequency.value = 466; const c2g = actx.createGain(); c2g.gain.value = .05; c2.connect(c2g); c2g.connect(chaseGain); c2.start();
+  if (CH3) {
+    // déšť: šumění venku a dunění kapek do střechy
+    rainGain = actx.createGain(); rainGain.gain.value = .05; rainGain.connect(master);
+    const rn = noiseSrc(), hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800; rn.connect(hp); hp.connect(rainGain); rn.start();
+    const rn2 = noiseSrc(), lp2 = actx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 320;
+    const g2 = actx.createGain(); g2.gain.value = 1.6; rn2.connect(lp2); lp2.connect(g2); g2.connect(rainGain); rn2.start(0, 1);
+  }
   if (!CH2) return;
   // pes má vlastní prostorový zvuk; v kapitole 2 billBus mluví Zrzkovým hlasem
   dogPanner = actx.createPanner();
@@ -1016,6 +1176,13 @@ const SFX = {
   zap() { sfxTone(master, { freq: 1800, to: 200, type: 'sawtooth', vol: .08, dur: .35 }); },
   glue() { sfxNoise(master, { freq: 400, q: 2, type: 'lowpass', vol: .25, a: .1, dur: .9 }); },
   creak() { sfxTone(master, { freq: 140, to: 95, type: 'sawtooth', vol: .12, a: .1, dur: 1.4 }); sfxNoise(master, { freq: 700, q: 8, vol: .15, a: .2, dur: 1.2 }); },
+  // kapitola 3 (billBus tu patří Billy)
+  hum() { if (!actx) return; [392, 349, 311, 349].forEach((f, i) => sfxTone(billBus, { freq: f, to: f * .98, type: 'triangle', vol: .35, a: .12, dur: .7, delay: i * .55 })); },
+  billyStep() { sfxNoise(billBus, { freq: 200, type: 'lowpass', vol: .6, dur: .16 }); },
+  shriek() { for (const f of [880, 1320, 1760]) sfxTone(billBus, { freq: f, to: f * 1.5, type: 'sawtooth', vol: .3, a: .02, dur: .7 }); },
+  hammer() { sfxNoise(master, { freq: 1400, q: 2, vol: .5, a: .002, dur: .09 }); sfxTone(master, { freq: 190, to: 110, type: 'square', vol: .25, dur: .1 }); },
+  thunder() { sfxNoise(master, { freq: 90, type: 'lowpass', vol: .9, a: .08, dur: 3.2 }); sfxNoise(master, { freq: 300, type: 'lowpass', vol: .3, a: .02, dur: 1.2 }); },
+  whoosh() { sfxNoise(master, { freq: 500, q: .7, vol: .5, a: .5, dur: 2.5 }); },
   scratch() { for (let i = 0; i < 3; i++) setTimeout(() => sfxNoise(master, { freq: 3000 + Math.random() * 2000, q: 6, vol: .12, a: .04, dur: .3 }), i * 220); },
 };
 function volAt(pos) { return Math.max(.1, 1 - pos.distanceTo(player.pos) / 20); }
@@ -1033,7 +1200,7 @@ function updateListener() {
     l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z;
     l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0;
   } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
-  placePanner(billPanner, CH2 ? zrzek.pos : bill.root.position);
+  placePanner(billPanner, CH3 ? billy.pos : CH2 ? zrzek.pos : bill.root.position);
   if (dogPanner) placePanner(dogPanner, dog.pos);
 }
 function placePanner(pn, b) {
@@ -1046,9 +1213,12 @@ function placePanner(pn, b) {
 // ===================================================================
 function labelTex(text, bg, fg, w = 64, h = 32, size = 12) { return canvasTex(w, h, (g, W2, H2) => label(g, W2, H2, text, bg, fg, `bold ${size}px Arial`)); }
 const ITEM_TEX = { limca: labelTex('LIMČA', '#f4e9c8', '#c0300a'), sumak: labelTex('ŠUMÁK', '#f2d020', '#7a1a8a', 32, 48, 8), tatarka: labelTex('TATARKA', '#f0f0e8', '#1a5a1a', 64, 32, 11) };
-const ITEM_NAMES = { limca: 'limču', sumak: 'šumák', tatarka: 'tatarku', cure: 'lék', klic1: 'půlku klíče', klic2: 'půlku klíče', lepidlo: 'lepidlo', kost: 'kost' };
+const ITEM_NAMES = {
+  limca: 'limču', sumak: 'šumák', tatarka: 'tatarku', cure: 'lék', klic1: 'půlku klíče', klic2: 'půlku klíče', lepidlo: 'lepidlo', kost: 'kost',
+  drevo: 'dřevo', platno: 'plátno', drzadlo: 'držadlo', plechovka: 'plechovku',
+};
 if (CH2) ITEM_TEX.lepidlo = labelTex('LEPIDLO', '#f0f0f0', '#c01010', 64, 32, 11);
-const THROWABLE = CH2 ? 'kost' : 'limca';
+const THROWABLE = byCh('limca', 'kost', 'plechovka');
 
 function makeItemMesh(type) {
   const g = new THREE.Group();
@@ -1078,6 +1248,19 @@ function makeItemMesh(type) {
     const bm = lam({ color: 0xe8dfc8, emissive: 0x2a261c });
     const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .3, 6), bm); shaft.rotation.z = Math.PI / 2; shaft.position.y = .05; g.add(shaft);
     for (const sx of [-.16, .16]) for (const sz of [-.03, .03]) { const k = new THREE.Mesh(new THREE.SphereGeometry(.04, 6, 4), bm); k.position.set(sx, .05, sz); g.add(k); }
+  } else if (type === 'drevo') {
+    const wm = lam({ color: 0xb08850, emissive: 0x2a1c0c });
+    for (let k = 0; k < 3; k++) { const l = new THREE.Mesh(box(.5, .035, .045), wm); l.position.set(0, .03 + k * .037, (k - 1) * .03); l.rotation.y = (k - 1) * .12; g.add(l); }
+  } else if (type === 'platno') {
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, .42, 10), lam({ color: 0xe8e0c8, emissive: 0x2c2a22 })); roll.rotation.z = Math.PI / 2; roll.position.y = .07; g.add(roll);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(.074, .074, .04, 10), lam({ color: 0x8a2a1a })); band.rotation.z = Math.PI / 2; band.position.y = .07; g.add(band);
+  } else if (type === 'drzadlo') {
+    // trojúhelníková hrazda
+    const mm = lam({ color: 0xa0a8b0, emissive: 0x20242a });
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(.018, .018, .44, 6), mm); bar.rotation.z = Math.PI / 2; bar.position.y = .03; g.add(bar);
+    for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, .39, 6), mm); leg.position.set(sx * .11, .19, 0); leg.rotation.z = sx * .6; g.add(leg); }
+  } else if (type === 'plechovka') {
+    const can = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .16, 10), lam({ map: TEX.plechovka, emissive: 0x2a2a2a })); can.position.y = .08; g.add(can);
   }
   g.scale.setScalar(1.5);
   return g;
@@ -1228,6 +1411,7 @@ function billInvestigate(p) {
   if (billSetGoal(p)) { billSetState('investigate'); bill.look = 0; }
 }
 function makeNoise(p, radius) {
+  if (CH3) return billyHear(p, radius);
   if (CH2) return zrzekHear(p, radius);
   if (bill.state === 'limca' || bill.state === 'cured' || state !== 'play') return;
   const d = Math.hypot(p.x - bill.pos.x, p.z - bill.pos.z);
@@ -1725,6 +1909,170 @@ function animateDog(dt) {
   if (kennelDoor.opening && kennelDoor.open < 1) { kennelDoor.open = Math.min(1, kennelDoor.open + dt * 1.5); kennelDoor.group.rotation.y = -1.7 * kennelDoor.open; }
 }
 
+// ===================================================================
+// KAPITOLA 3: BILLY (Billova přítelkyně)
+// Zrzek ji proklel taky: oči má zavázané a nevidí nic. Zato slyší každé vrznutí.
+// Jde po zvuku: kroky, běh, vrzající prkna, zatloukání, hozená plechovka.
+// ===================================================================
+const billy = CH3 ? (function buildBilly() {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const skin = lam({ color: 0x8a9088 }), dress = lam({ map: TEX.shirt, color: 0xa09090 }), hairM = lam({ color: 0x0c0a0a });
+  const gown = new THREE.Mesh(new THREE.CylinderGeometry(.2, .42, 1.35, 10), dress); gown.position.y = .7; gown.castShadow = true; body.add(gown);
+  const chest = new THREE.Mesh(box(.42, .42, .26), dress); chest.position.y = 1.55; body.add(chest);
+  const arms = [];
+  for (const sx of [-.28, .28]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx, 1.72, 0);
+    const up = new THREE.Mesh(box(.1, .5, .1), skin); up.position.y = -.25; pivot.add(up);
+    const low = new THREE.Mesh(box(.085, .5, .085), skin); low.position.y = -.72; pivot.add(low);
+    for (let k = -1; k <= 1; k++) { const f = new THREE.Mesh(box(.02, .2, .02), skin); f.position.set(k * .033, -1.06, 0); pivot.add(f); }
+    body.add(pivot); arms.push(pivot);
+  }
+  const head = new THREE.Group(); head.position.y = 1.95; body.add(head);
+  head.add(new THREE.Mesh(box(.3, .36, .3), skin));
+  // obvaz přes oči, prosáklý
+  const band = new THREE.Mesh(box(.32, .1, .32), lam({ color: 0xc8c0b0, emissive: 0x181614 })); band.position.y = .05; head.add(band);
+  for (const ex of [-.08, .08]) { const st = new THREE.Mesh(box(.07, .06, .01), lam({ color: 0x4a0c0c })); st.position.set(ex, .04, .162); head.add(st); }
+  const mouth = new THREE.Mesh(box(.14, .02, .01), MAT.black); mouth.position.set(0, -.1, .152); head.add(mouth);
+  // dlouhé černé vlasy
+  const top = new THREE.Mesh(box(.34, .08, .34), hairM); top.position.y = .2; head.add(top);
+  const back = new THREE.Mesh(box(.34, .95, .08), hairM); back.position.set(0, -.25, -.17); head.add(back);
+  for (const sx of [-.17, .17]) { const h = new THREE.Mesh(box(.05, .8, .22), hairM); h.position.set(sx, -.2, -.03); head.add(h); }
+  root.scale.setScalar(.92);
+  scene.add(root);
+  return {
+    root, body, arms, head,
+    pos: root.position, yaw: 0, state: 'patrol', path: null, pi: 0, goal: null, speed: 0, wait: 0, look: 0,
+    heard: new THREE.Vector3(), sinceHeard: 99, repath: 0, phaseT: 0, walkT: 0, stepAcc: 0, humT: 4, patrolIdx: 0, reach: 0,
+    catchPose() { arms[0].rotation.x = -1.6; arms[1].rotation.x = -1.6; },
+  };
+})() : null;
+
+function billySetState(s) {
+  if (billy.state === s) return;
+  billy.state = s; billy.phaseT = 0;
+  if (s === 'chase') { SFX.shriek(); SFX.sting(); }
+  if (s === 'patrol') { billy.path = null; billy.wait = .5 + Math.random(); }
+}
+function billyHear(p, radius) {
+  const b = billy;
+  if (!b || state !== 'play') return;
+  const d = Math.hypot(p.x - b.pos.x, p.z - b.pos.z);
+  // slepá, ale slyší dál než Bill; zeď zvuk tlumí
+  if (d > radius * (lineOfSight(b.pos.x, b.pos.z, p.x, p.z) ? 1.5 : 1)) return;
+  // zvuk z plné buňky (stůl, skříň): půjde k nejbližšímu volnému místu
+  const q = p.clone(), c = toCell(p.x), r = toCell(p.z);
+  if (isSolid(c, r)) for (const [dc, dr] of [[0, -1], [0, 1], [1, 0], [-1, 0]]) if (!isSolid(c + dc, r + dr)) { q.set((c + dc) * CELL, 0, (r + dr) * CELL); break; }
+  const again = b.sinceHeard < 4;
+  b.heard.copy(q); b.sinceHeard = 0; b.repath = 0;
+  if (b.state === 'chase') return;
+  // druhý zvuk krátce po prvním, nebo zvuk úplně zblízka: ví, kde jsi
+  if ((again && b.state !== 'patrol') || d < 3.5) billySetState('chase');
+  else if (b.state === 'patrol') billySetState('listen');
+  else if (b.state === 'investigate') { actorSetGoal(b, q); b.look = 0; }
+}
+
+function updateBilly(dt) {
+  const b = billy;
+  b.speed = 0; b.sinceHeard += dt;
+  const playing = state === 'play' || state === 'note';
+  switch (b.state) {
+    case 'patrol': {
+      if (b.wait > 0) { b.wait -= dt; break; }
+      if (!b.path) {
+        let idx; do { idx = (Math.random() * PATROL.length) | 0; } while (idx === b.patrolIdx);
+        b.patrolIdx = idx; const [c, r] = PATROL[idx];
+        if (!actorSetGoal(b, new THREE.Vector3(c * CELL, 0, r * CELL))) { b.wait = .5; break; }
+      }
+      if (actorFollow(b, dt, 1.15)) { b.path = null; b.wait = 2 + Math.random() * 3; }
+      b.humT -= dt; if (b.humT <= 0) { SFX.hum(); b.humT = 7 + Math.random() * 7; }
+      break;
+    }
+    case 'listen': {
+      // zastaví se a natočí hlavu po zvuku
+      b.phaseT += dt;
+      actorTurnTo(b, Math.atan2(b.heard.x - b.pos.x, b.heard.z - b.pos.z), dt, 4);
+      if (b.phaseT > .9) { if (actorSetGoal(b, b.heard)) { billySetState('investigate'); b.look = 0; } else billySetState('patrol'); }
+      break;
+    }
+    case 'investigate': {
+      if (b.look > 0) { b.look -= dt; actorTurnTo(b, b.yaw + 2, dt, 1.6); if (b.look <= 0) billySetState('patrol'); break; }
+      if (actorFollow(b, dt, 2.1)) b.look = 3.5;
+      break;
+    }
+    case 'chase': {
+      b.repath -= dt;
+      if (b.repath <= 0 || !b.path) { actorSetGoal(b, b.heard); b.repath = .5; }
+      if (actorFollow(b, dt, 3.9) && b.sinceHeard > 1.2) { billySetState('investigate'); b.look = 4; }
+      else if (b.sinceHeard > 7) { billySetState('investigate'); b.look = 3; }
+      break;
+    }
+  }
+  // nahmatání = konec; do skříně za tebou vleze, jen když slyšela dvířka
+  const h = player.hidden;
+  if (playing && h && h.seen && Math.hypot(b.pos.x - h.front.x, b.pos.z - h.front.z) < 1.2) { caught('Slyšela, jak za sebou zavíráš skříň.', billy, 'Billy tě dostala'); return; }
+  if (playing && !h && !godMode && Math.hypot(player.pos.x - b.pos.x, player.pos.z - b.pos.z) < 1.05) { caught('Nahmatala tě ve tmě. Příště tišeji.', billy, 'Billy tě dostala'); return; }
+  if (b.speed > 0) { b.stepAcc += b.speed * dt; if (b.stepAcc > 1.1) { b.stepAcc = 0; SFX.billyStep(); } }
+  animateBilly(dt);
+}
+function animateBilly(dt) {
+  const b = billy;
+  b.root.rotation.y = b.yaw;
+  b.walkT += dt * b.speed * 3.4;
+  const sw = b.speed > 0 ? Math.sin(b.walkT) : 0, hunting = b.state === 'chase' || b.state === 'investigate';
+  // tápe rukama před sebou
+  b.reach += ((hunting ? 1 : .35) - b.reach) * Math.min(1, dt * 4);
+  b.arms[0].rotation.x = -1.45 * b.reach + sw * .25 + Math.sin(time * 2.1) * .12;
+  b.arms[1].rotation.x = -1.45 * b.reach - sw * .25 + Math.cos(time * 1.7) * .12;
+  b.body.position.y = b.speed > 0 ? Math.abs(Math.cos(b.walkT)) * .03 : 0;
+  b.body.position.x = b.state === 'chase' ? (Math.random() - .5) * .03 : 0;
+  b.head.rotation.z = b.state === 'listen' ? .45 : Math.sin(time * .9) * .1;
+  b.head.rotation.y = b.state === 'listen' || b.look > 0 ? Math.sin(time * 3) * .5 : 0;
+}
+
+// pracovní stůl: stlouct rogalo ze tří dílů
+const bench3 = { stage: 'idle', t: 0, hitT: 0 };
+let lastCell = '';
+function useWorkbench() {
+  const i = player.inv;
+  if (bench3.stage === 'done') {
+    bench3.stage = 'taken'; attic.glider.visible = false; i.rogalo = true; SFX.pickup();
+    showMsg('Máš ROGALO! Teď ke kulatému oknu na druhém konci půdy.', 3.5); return;
+  }
+  if (bench3.stage !== 'idle') return;
+  const miss = [];
+  if (!i.drevo) miss.push('dřevo'); if (!i.platno) miss.push('plátno'); if (!i.drzadlo) miss.push('držadlo');
+  if (miss.length) { showMsg('Chybí: ' + miss.join(', '), 2.5); return; }
+  i.drevo = i.platno = i.drzadlo = false;
+  bench3.stage = 'building'; bench3.t = 0; bench3.hitT = 0; attic.glider.visible = true;
+  showMsg('Stloukáš rogalo. Kladivo je slyšet po celé půdě…', 3.5);
+}
+function updateCh3World(dt) {
+  if (!CH3) return;
+  if (bench3.stage === 'building') {
+    bench3.t += dt; bench3.hitT -= dt;
+    attic.glider.scale.setScalar(.15 + .25 * Math.min(1, bench3.t / 4));
+    if (bench3.hitT <= 0) { bench3.hitT = .5; SFX.hammer(); makeNoise(attic.benchFront, 9); }
+    if (bench3.t > 4) {
+      bench3.stage = 'done'; SFX.ding();
+      showMsg('Rogalo je hotové! Vezmi si ho ze stolu.', 3);
+      trackOnce('kap3-rogalo', 'kap3-rogalo');
+    }
+  }
+  // vrzající prkna: plížením je přejdeš potichu
+  const key = toCell(player.pos.x) + ',' + toCell(player.pos.z);
+  if (key !== lastCell) {
+    lastCell = key;
+    if (CREAKY.has(key) && state === 'play' && !player.hidden && !player.crouch) { SFX.creak(); makeNoise(player.pos, 9); showMsg('Prkno zavrzalo!', 1.5); }
+  }
+  // blesky za oknem
+  attic.boltT -= dt;
+  if (attic.boltT <= 0) { attic.boltT = 9 + Math.random() * 16; attic.flash = 1; setTimeout(() => SFX.thunder(), 500 + Math.random() * 1200); }
+  attic.flash = Math.max(0, attic.flash - dt * 2.2);
+  const f = attic.flash * (Math.random() > .3 ? 1 : .3);
+  attic.sky.material.color.setRGB(.05 + f * .8, .07 + f * .85, .13 + f * .9);
+  attic.moon.intensity = 14 + f * 160;
+}
+
 // ponk: slepení klíče
 const bench = { stage: 'idle', t: 0 };
 function useBench() {
@@ -1762,7 +2110,7 @@ const player = {
   pos: new THREE.Vector3(), yaw: 0, pitch: 0, stamina: 1, exhausted: false, crouch: false, flash: true,
   inv: {}, bob: 0, stepAcc: 0, eye: 1.6, hidden: null, curse: 0,
 };
-const emptyInv = () => CH2
+const emptyInv = () => CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
   ? { klic1: false, klic2: false, lepidlo: false, kost: 0, klic: false }
   : { sumak: false, tatarka: false, limca: 0, cure: false };
 const keys = {};
@@ -1817,13 +2165,15 @@ function hideIn(w) {
   else front = new THREE.Vector3(w.pos.x, 0, w.pos.z + Math.sign(dz) * CELL);
   if (isSolid(toCell(front.x), toCell(front.z))) front = player.pos.clone();
   const yaw = Math.atan2(-(front.x - w.pos.x), -(front.z - w.pos.z));
-  const seen = CH2 ? zrzek.state === 'curse' && zrzek.sinceSeen < 1.2 : bill.state === 'chase' && bill.sinceSeen < 1.2;
+  const seen = CH3 ? billy.state === 'chase' && billy.pos.distanceTo(player.pos) < 8
+    : CH2 ? zrzek.state === 'curse' && zrzek.sinceSeen < 1.2 : bill.state === 'chase' && bill.sinceSeen < 1.2;
   const cam = new THREE.Vector3(w.pos.x + (front.x - w.pos.x) * .28, 0, w.pos.z + (front.z - w.pos.z) * .28);
   player.hidden = { w, front, yaw, seen, cam, prev: player.pos.clone() };
   player.yaw = yaw; player.pitch = 0;
   flashlight.visible = false;
   document.getElementById('hideOverlay').style.display = 'block';
   SFX.wardrobe();
+  if (CH3) makeNoise(front, 3);
   trackOnce('skrin', 'skrin');
 }
 function leaveHiding() {
@@ -1907,6 +2257,12 @@ function updateInteract() {
         ? { label: '[E] Odemknout kotec a hodit psovi kost', run: releaseDog }
         : { label: '[E] Kotec', run: () => { SFX.locked(); SFX.bark(); showMsg(player.inv.klic ? 'Bez kosti ho nepouštěj. Sežral by tě hned u dvířek.' : 'Zamčeno. Potřebuješ slepený klíč a aspoň jednu kost.', 3); } });
     }
+  } else if (CH3) {
+    const lab = { idle: '[E] Sestavit rogalo', building: 'Stloukáš rogalo…', done: '[E] Vzít rogalo' }[bench3.stage];
+    if (lab) for (const b of benches) consider(b, 3.0, .6, { label: lab, run: useWorkbench });
+    consider(attic.windowPos, 3.4, .7, player.inv.rogalo
+      ? { label: '[E] Vyskočit oknem', run: startFlight }
+      : { label: '[E] Kulaté okno', run: () => { SFX.locked(); showMsg('Venku lije a je to čtyři patra dolů. Bez rogala by to byl krátký let.', 3); } });
   } else consider(frontDoorPos, 3, .5, { label: '[E] Vstupní dveře', run: () => { SFX.locked(); showMsg('Zamčeno. Nejdřív musíš vyléčit Billa.', 2.5); } });
   if (!CH2 && player.inv.cure) {
     const head = bill.head.getWorldPosition(new THREE.Vector3()); head.y -= .6;
@@ -1929,6 +2285,8 @@ function pickUp(it) {
   const n = {
     limca: 'Limča! Bill ji zbožňuje.', sumak: 'Šumák. Pořád to šumí.', tatarka: 'Tatarka. Kdo to sakra dává do léku?',
     klic1: half, klic2: half, lepidlo: 'Lepidlo. Drží úplně všechno.', kost: 'Kost. Pes by se za ni přetrhl.',
+    drevo: 'Dřevo na kostru rogala.', platno: 'Plátno. Z toho bude křídlo.', drzadlo: 'Držadlo. Toho se budeš držet.',
+    plechovka: 'Plechovka. Hoď ji a Billy půjde po zvuku.',
   };
   showMsg(n[it.type] || '', 2);
 }
@@ -1970,6 +2328,7 @@ function closeNote() { showScreen(null); state = 'play'; }
 let softlockT = 0;
 function checkSoftlock(dt) {
   softlockT -= dt; if (softlockT > 0) return; softlockT = 1;
+  if (CH3) return;   // díly rogala se neztrácejí a plechovky nejsou nutné
   if (CH2) {
     // bez kosti nejde pes vypustit: když dojdou, jedna se objeví
     if (dog.state !== 'caged' || player.inv.kost > 0 || items.some(i => i.type === 'kost' && i.alive)) return;
@@ -2098,6 +2457,106 @@ function startDoorScene() {
   });
 }
 
+// Kapitola 3: skok kulatým oknem a let na rogalu deštěm
+function buildOutside() {
+  const g = new THREE.Group();
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), lam({ color: 0x0c140c })); ground.rotation.x = -Math.PI / 2; ground.position.set(150, GROUND_Y, ROOF_ZC); g.add(ground);
+  // vila pod půdou, pár oken svítí
+  const hw = W * CELL, hd = H * CELL, cx = (W - 1) * CELL / 2;
+  const house = new THREE.Mesh(box(hw, -GROUND_Y, hd), lam({ color: 0x1c1a18 })); house.position.set(cx, GROUND_Y / 2, ROOF_ZC); g.add(house);
+  const winM = new THREE.MeshBasicMaterial({ color: 0xffc060 });
+  for (let f = 0; f < 3; f++) for (let k = 0; k < 4; k++) {
+    if ((f + k) % 3 === 1) continue;
+    const w = new THREE.Mesh(box(.1, 1.6, 1.1), winM); w.position.set(cx + hw / 2 + .03, -2.6 - f * 3.4, ROOF_ZC + (k - 1.5) * hd / 4.5); g.add(w);
+  }
+  // kopce a stromy
+  const dark = lam({ color: 0x0a120a }), treeM = lam({ color: 0x07100a });
+  for (let i = 0; i < 9; i++) {
+    const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), dark);
+    hill.scale.set(40 + Math.random() * 50, 7 + Math.random() * 12, 40 + Math.random() * 50);
+    hill.position.set(180 + Math.random() * 320, GROUND_Y - 2, ROOF_ZC + (Math.random() - .5) * 600); g.add(hill);
+  }
+  for (let i = 0; i < 90; i++) {
+    const hgt = 3 + Math.random() * 2.5, t = new THREE.Mesh(new THREE.ConeGeometry(1 + Math.random(), hgt, 6), treeM);
+    t.position.set(95 + Math.random() * 260, GROUND_Y + hgt / 2, ROOF_ZC + (Math.random() - .5) * 320); g.add(t);
+  }
+  // déšť: šikmé čárky kolem kamery
+  const N = 800, pos = new Float32Array(N * 6);
+  for (let i = 0; i < N; i++) {
+    const x = (Math.random() - .5) * 36, y = Math.random() * 24 - 12, z = (Math.random() - .5) * 36;
+    pos.set([x, y, z, x - .12, y - .8, z], i * 6);
+  }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x9ab0c8, transparent: true, opacity: .45 }));
+  rain.frustumCulled = false; g.add(rain);
+  scene.add(g);
+  return { group: g, rain, pos };
+}
+function startFlight() {
+  const out = attic.outside || (attic.outside = buildOutside());
+  const SKY = new THREE.Color(0x0b1018), win = attic.windowPos, start = camera.position.clone();
+  out.group.visible = true; attic.sky.visible = false;
+  scene.background = SKY.clone(); scene.fog.color.copy(SKY);
+  camera.far = 700; camera.updateProjectionMatrix();
+  player.inv.rogalo = false;
+  track('kap3-utek');
+  const p = start.clone(), E = -Math.PI / 2;   // yaw k východu, ven z okna
+  let yaw0 = player.yaw - E; while (yaw0 > Math.PI) yaw0 -= Math.PI * 2; while (yaw0 < -Math.PI) yaw0 += Math.PI * 2;
+  let head = 0, vy = 0, jumped = false, bolt = 0, struck = false;
+  playCutscene({
+    name: 'let', dur: 13.5,
+    update(t, dt) {
+      let pitch = 0, roll = 0, yaw = E;
+      if (t < 1.2) {
+        // rozběh k oknu
+        const k = ease(t / 1.2);
+        p.lerpVectors(start, win, k); yaw = E + yaw0 * (1 - k);
+        scene.fog.density = FOG_DENSITY * (1 - k) + .008 * k;
+      } else if (t < 2.4) {
+        // skok a pád
+        const u = (t - 1.2) / 1.2;
+        if (!jumped) { jumped = true; SFX.whoosh(); attic.wing.visible = true; flashlight.visible = false; if (rainGain) rainGain.gain.setTargetAtTime(.16, actx.currentTime, .4); billy.pos.set(win.x - 1, 0, win.z); billy.yaw = Math.PI / 2; billy.speed = 0; billy.state = 'listen'; }
+        p.set(win.x + u * 9, win.y - u * u * 5, win.z); pitch = -.7 * u;
+        attic.wing.scale.setScalar(.2 + .8 * u * u); vy = -8;
+        scene.fog.density = .008;
+      } else {
+        // klouzavý let, pak oblouk zpátky, ať je vidět vila s oknem
+        let d = Math.atan2(p.z - win.z, win.x - p.x) - .2 - head;
+        d = ((d + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI; if (d < -2.6) d += Math.PI * 2;
+        const turn = Math.max(-.7, Math.min(.7, d * 1.2)) * clamp01((t - 4.5) / .8), v = 17 - 7 * clamp01((t - 9.5) / 2);
+        head += turn * dt; vy += (-.3 - vy) * Math.min(1, dt * 2.5);
+        p.x += Math.cos(head) * v * dt; p.z -= Math.sin(head) * v * dt; p.y += vy * dt;
+        yaw = E + head; roll = turn * .55 + Math.sin(t * 1.3) * .04;
+        pitch = -.7 * Math.max(0, 1 - (t - 2.4) / 1.2) + Math.sin(t * .9) * .03;
+        attic.wing.scale.setScalar(1);
+        if (!struck && t > 10.6) { struck = true; bolt = 1; setTimeout(() => SFX.thunder(), 700); }
+      }
+      bolt = Math.max(0, bolt - dt * 1.6);
+      const f = bolt * (Math.random() > .3 ? 1 : .4);
+      scene.background.copy(SKY).lerp(new THREE.Color(0x8090b0), f); scene.fog.color.copy(scene.background);
+      hemi.intensity = HEMI_INT + f * 7;
+      camera.position.copy(p); camera.rotation.set(pitch, yaw, roll);
+      camera.fov = 72 + clamp01((t - 1.2) / 1.5) * 10; camera.updateProjectionMatrix();
+      animateBilly(dt);
+      // déšť padá kolem kamery
+      const a = out.pos;
+      for (let i = 1; i < a.length; i += 3) { a[i] -= 30 * dt; }
+      for (let i = 1; i < a.length; i += 6) if (a[i] < -12) { a[i] += 24; a[i + 3] += 24; }
+      out.rain.geometry.attributes.position.needsUpdate = true;
+      out.rain.position.copy(p);
+      setFade((t - 12.3) / 1.1);
+    },
+    end() {
+      setFade(0); out.group.visible = false; attic.wing.visible = false; attic.sky.visible = true;
+      scene.background = new THREE.Color(0x000000); scene.fog.color.setHex(FOG_COLOR); scene.fog.density = FOG_DENSITY; hemi.intensity = HEMI_INT;
+      camera.far = 70; camera.updateProjectionMatrix();
+      camera.position.set(player.pos.x, 1.6, player.pos.z); camera.rotation.set(0, player.yaw, 0);
+      if (rainGain) rainGain.gain.setTargetAtTime(.05, actx.currentTime, .5);
+      state = 'winScreen'; document.exitPointerLock?.(); showScreen('win');
+    },
+  });
+}
+
 // ===================================================================
 // KONEC HRY
 // ===================================================================
@@ -2122,7 +2581,7 @@ function caught(reason, who = bill, title = 'Bill tě dostal') {
   if (mapOpen) toggleMap();
   SFX.scream();
   if (who === dog) SFX.bite();
-  track(who === bill ? 'bill-chytil' : who === dog ? 'pes-kousl' : 'zrzek-otrok');
+  track(who === bill ? 'bill-chytil' : who === billy ? 'billy-chytila' : who === dog ? 'pes-kousl' : 'zrzek-otrok');
   setPrompt('');
 }
 function updateCaught(dt) {
@@ -2183,7 +2642,10 @@ function setPrompt(t) { if (t !== lastPrompt) { $('prompt').textContent = t; las
 function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
 function hud(on) { $('hud').classList.toggle('show', on); }
 // sloty inventáře: [klíč, popisek, má?]
-const SLOTS = CH2 ? [
+const SLOTS = CH3 ? [
+  ['drevo', 'DŘEVO'], ['platno', 'PLÁTNO'], ['drzadlo', 'DRŽADLO'],
+  ['plechovka', i => `PLECHOVKY ×${i.plechovka}`, i => i.plechovka > 0], ['rogalo', 'ROGALO'],
+] : CH2 ? [
   ['klic1', 'KLÍČ ½'], ['klic2', 'KLÍČ ½'], ['lepidlo', 'LEPIDLO'],
   ['kost', i => `KOSTI ×${i.kost}`, i => i.kost > 0], ['klic', 'KLÍČ'],
 ] : [
@@ -2192,6 +2654,14 @@ const SLOTS = CH2 ? [
 $('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot" id="slot-${k}"></div>`).join('');
 function objective() {
   const i = player.inv;
+  if (CH3) {
+    if (i.rogalo) return 'Vyskoč kulatým oknem na druhém konci půdy.';
+    if (bench3.stage === 'done') return 'Vezmi rogalo z pracovního stolu.';
+    if (bench3.stage === 'building') return 'Rogalo se stlouká… Billy to slyší, ztrať se!';
+    const n = !!i.drevo + !!i.platno + !!i.drzadlo;
+    if (n === 3) return 'Sestav rogalo na pracovním stole (u poklopu).';
+    return `Najdi díly na rogalo: dřevo, plátno a držadlo (${n}/3).`;
+  }
   if (CH2) {
     if (!zrzekAlive()) return 'Zrzek je poražen.';
     if (dog.state !== 'caged') return 'Schovej se ve skříni, dokud pes nerozkouše Zrzka.';
@@ -2221,7 +2691,12 @@ function updateHUD(dt) {
   $('staminaFill').style.width = (player.stamina * 100).toFixed(0) + '%';
   $('staminaFill').style.background = player.exhausted ? '#7a3020' : '#b8ad90';
   const ef = $('eyeFill'), et = $('eyeText');
-  if (CH2) {
+  if (CH3) {
+    if (player.hidden) { et.textContent = 'SKRYTÝ'; ef.style.width = '0%'; }
+    else if (billy.state === 'chase') { et.textContent = '👂 BILLY TĚ SLYŠÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
+    else if (billy.state === 'listen' || billy.state === 'investigate') { et.textContent = '👂 Billy něco zaslechla'; ef.style.width = '50%'; ef.style.background = '#d8b040'; }
+    else { et.textContent = '👂'; ef.style.width = '0%'; }
+  } else if (CH2) {
     const cursing = zrzek.state === 'curse' && zrzek.sinceSeen < .3;
     $('curseBox').style.display = player.curse > .01 ? 'block' : 'none';
     $('curseFill').style.width = (player.curse * 100).toFixed(0) + '%';
@@ -2237,7 +2712,8 @@ function updateHUD(dt) {
   else if (bill.state === 'chase') { et.textContent = '👁 BILL TĚ VIDÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
   else if (bill.state === 'limca') { et.textContent = '👁 Bill pije limču'; ef.style.width = '0%'; }
   else { et.textContent = '👁'; ef.style.width = (bill.awareness * 100).toFixed(0) + '%'; ef.style.background = '#d8b040'; }
-  if (DEBUG && CH2) $('debug').textContent = `zrzek: ${zrzek.state}\npes: ${dog.state}\nkletba: ${player.curse.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  if (DEBUG && CH3) $('debug').textContent = `billy: ${billy.state}\nstůl: ${bench3.stage}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  else if (DEBUG && CH2) $('debug').textContent = `zrzek: ${zrzek.state}\npes: ${dog.state}\nkletba: ${player.curse.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG) $('debug').textContent = `stav: ${bill.state} ${bill.phase || ''}\nawareness: ${bill.awareness.toFixed(2)}\nvidí: ${bill.seeing.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
 }
 
@@ -2282,7 +2758,10 @@ function updateAtmosphere(dt) {
   updateListener();
   // nejbližší hrozba: Bill, nebo ve sklepě Zrzek a vypuštěný pes
   let d, chase;
-  if (CH2) {
+  if (CH3) {
+    d = Math.hypot(player.pos.x - billy.pos.x, player.pos.z - billy.pos.z);
+    chase = billy.state === 'chase' && playing;
+  } else if (CH2) {
     d = zrzekAlive() ? Math.hypot(player.pos.x - zrzek.pos.x, player.pos.z - zrzek.pos.z) : 99;
     if (dog.state === 'chase' || dog.state === 'hunt') d = Math.min(d, Math.hypot(player.pos.x - dog.pos.x, player.pos.z - dog.pos.z));
     chase = playing && (dog.state === 'chase' || zrzek.state === 'curse');
@@ -2367,7 +2846,10 @@ addEventListener('resize', () => { if (mapOpen) buildMapBase(); });
 function newRun() {
   for (const it of [...items]) removeItem(it);
   const spots = [...ITEM_SPOTS].sort(() => Math.random() - .5);
-  if (CH2) {
+  if (CH3) {
+    ['drevo', 'platno', 'drzadlo', 'plechovka', 'plechovka', 'plechovka', 'plechovka'].forEach((t, i) => spawnItem(t, ...spots[i]));
+    newRunCh3();
+  } else if (CH2) {
     ['klic1', 'klic2', 'lepidlo', 'kost', 'kost', 'kost'].forEach((t, i) => spawnItem(t, ...spots[i]));
     newRunCh2();
   } else {
@@ -2388,6 +2870,14 @@ function newRun() {
   camera.fov = 72; camera.updateProjectionMatrix();
   $('flash').style.opacity = '0'; $('hideOverlay').style.display = 'none';
   msgTimer = 0; $('msg').style.opacity = '0';
+}
+function newRunCh3() {
+  bill.root.visible = false;   // Bill zůstal dole
+  const b = billy;
+  b.pos.set(BILLY_START[0] * CELL, 0, BILLY_START[1] * CELL); b.yaw = 0;
+  Object.assign(b, { state: 'patrol', path: null, goal: null, wait: 5, look: 0, sinceHeard: 99, phaseT: 0 });
+  bench3.stage = 'idle'; bench3.t = 0; attic.glider.visible = false;
+  lastCell = '';
 }
 function newRunCh2() {
   bill.root.visible = false;   // Bill zůstal nahoře ve vile
@@ -2433,6 +2923,26 @@ if (CH2) {
     'Po schodech seběhl Bill s limčou v ruce. „Hodnej pejsek,“ řekl. „A ty taky.“';
   $('winNext').textContent = CHAPTERS > 2 ? 'KLIKNI A POKRAČUJ NA PŮDU' : 'KLIKNI PRO NOVOU HRU';
 }
+if (CH3) {
+  document.title = 'Mrtvolný Bill: Kapitola 3';
+  $('title').querySelector('.sub').innerHTML = '<b style="color:#9ac0e0">Kapitola 3: Půda</b><br>Zrzek je poražen. Ven z vily ale vede jediná cesta: střechou.';
+  $('title').querySelector('.controls').innerHTML =
+    '<b>WASD</b> pohyb · <b>myš</b> rozhlížení · <b>Shift</b> běh · <b>C</b> plížení (jsi neslyšný)<br>' +
+    '<b>E</b> / <b>levé tlačítko</b> sebrat, použít, schovat se · <b>F</b> baterka<br>' +
+    '<b>G</b> / <b>pravé tlačítko</b> hodit plechovku · <b>Esc</b> pauza<br>' +
+    'Hraj se sluchátky.';
+  $('intro').querySelector('.story').innerHTML =
+    'Zrzek je pryč, jenže dveře vily se zabouchly a nejdou otevřít. Jediná cesta ven vede přes <em>půdu</em>.<br><br>' +
+    'Na půdě bydlí <em>Billy</em>, Billova přítelkyně. Zrzek ji proklel taky: oči má zavázané a <em>nevidí vůbec nic</em>. Zato <em>slyší každé vrznutí</em>.<br><br>' +
+    'Najdi <em>dřevo</em>, <em>plátno</em> a <em>držadlo</em> a na <em>pracovním stole</em> z nich stluč <em>rogalo</em>. ' +
+    'Pak vyskoč <em>kulatým oknem</em> na druhém konci půdy.<br><br>' +
+    'Když se plížíš (<em>C</em>), neslyší tě. Běh a vrzající prkna tě prozradí. Hozená <em>plechovka</em> ji odláká.';
+  $('intro').querySelector('.blink').textContent = 'KLIKNI A VYLEZ NA PŮDU';
+  $('winTitle').textContent = 'Uletěl jsi';
+  $('winText').innerHTML = 'Rogalo se opřelo do větru a vila zůstala za tebou. V kulatém okně stála Billy a naslouchala dešti.<br>' +
+    'Kapky bubnují do plátna. Kam tě vítr donese?<br><br><b style="color:#e6c46a">Pokračování příště…</b>';
+  $('winNext').textContent = 'KLIKNI A ZAHRAJ SI PŮDU ZNOVU';
+}
 // výběr z odemčených kapitol
 for (let n = 1; n <= CHAPTERS; n++) {
   if (n === CHAPTER || !isUnlocked(n)) continue;
@@ -2442,11 +2952,16 @@ for (let n = 1; n <= CHAPTERS; n++) {
   $('chapters').appendChild(b);
 }
 
-$('title').addEventListener('click', () => { initAudio(); showScreen('intro'); state = 'intro'; });
+$('title').addEventListener('click', () => {
+  initAudio();
+  if (DEBUG && PARAMS.get('scena')) return debugScene(PARAMS.get('scena'));
+  showScreen('intro'); state = 'intro';
+});
 $('intro').addEventListener('click', () => {
-  trackOnce(CH2 ? 'kap2-start' : 'hra-start', CH2 ? 'kap2-start' : 'hra-start');
+  const ev = byCh('hra-start', 'kap2-start', 'kap3-start');
+  trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
-  showMsg(CH2 ? 'Najdi dvě půlky klíče, lepidlo a kosti.' : 'Najdi šumák, limču a tatarku.', 3);
+  showMsg(byCh('Najdi šumák, limču a tatarku.', 'Najdi dvě půlky klíče, lepidlo a kosti.', 'Potichu. Najdi dřevo, plátno a držadlo.'), 3);
 });
 $('pause').addEventListener('click', () => lock());
 $('note').addEventListener('click', () => { if (state === 'note') closeNote(); });
@@ -2463,7 +2978,8 @@ $('win').addEventListener('click', () => {
   setTimeout(() => { location.href = chapterUrl(next); }, 300);   // ať stihne odejít měření
 });
 function restart() {
-  trackOnce(CH2 ? 'kap2-nova-hra' : 'nova-hra', CH2 ? 'kap2-nova-hra' : 'nova-hra');
+  const ev = byCh('nova-hra', 'kap2-nova-hra', 'kap3-nova-hra');
+  trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
 }
 
@@ -2498,17 +3014,60 @@ addEventListener('keydown', e => {
   if (DEBUG && e.code === 'KeyP') godMode = !godMode;
   if (DEBUG && e.code === 'KeyK' && state === 'play') debugFinish();
   if (DEBUG && e.code === 'KeyO') {
-    if (CH2) Object.assign(player.inv, { klic1: true, klic2: true, lepidlo: true, kost: player.inv.kost + 3 });
+    if (CH3) Object.assign(player.inv, { drevo: true, platno: true, drzadlo: true, plechovka: player.inv.plechovka + 3 });
+    else if (CH2) Object.assign(player.inv, { klic1: true, klic2: true, lepidlo: true, kost: player.inv.kost + 3 });
     else Object.assign(player.inv, { sumak: true, tatarka: true, limca: player.inv.limca + 3 });
   }
   if (DEBUG && e.code === 'KeyI') {
-    if (CH2) player.pos.set(kennelDoor.c * CELL, 0, (kennelDoor.r + 1) * CELL); else player.pos.set(bill.pos.x + 3, 0, bill.pos.z);
+    if (CH3) { const far = player.pos.x < W * CELL / 2; player.pos.set(far ? attic.windowPos.x - 2.5 : attic.benchFront.x, 0, far ? ROOF_ZC : attic.benchFront.z); }
+    else if (CH2) player.pos.set(kennelDoor.c * CELL, 0, (kennelDoor.r + 1) * CELL); else player.pos.set(bill.pos.x + 3, 0, bill.pos.z);
     collideCircle(player.pos, .3);
   }
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
+// ===================================================================
+// DEBUG MENU (?debug): přehrání kapitol, cutscén a předělových obrazovek
+// Scéna z jiné kapitoly se otevře přes ?kapitola=N&debug&scena=… a spustí se prvním klikem.
+// ===================================================================
+const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let'), vyhra: 'výhra', prohra: 'prohra' };
+function debugScene(name) {
+  if (cut) return;   // cutscénu nejdřív nech doběhnout nebo ji přeskoč
+  initAudio(); newRun(); state = 'play'; showScreen(null); hud(true);
+  if (name === 'hra') lock();
+  else if (name === 'intro') { state = 'intro'; hud(false); showScreen('intro'); }
+  else if (name === 'cutscena') { if (CHAPTER === 1) { giveCure(); startDoorScene(); } else debugFinish(); }
+  else if (name === 'vyhra') { if (CHAPTER === 1) giveCure(); state = 'winScreen'; hud(false); showScreen('win'); }
+  else if (name === 'prohra') {
+    if (CH3) caught('Nahmatala tě ve tmě. Příště tišeji.', billy, 'Billy tě dostala');
+    else if (CH2) caught('Kletba tě přemohla. Teď budeš Zrzkovi navždy nosit limču.', zrzek, 'Stal ses Zrzkovým otrokem');
+    else caught('Přišel jsi mu moc blízko.');
+  }
+}
+if (DEBUG) {
+  const m = document.createElement('div'); m.id = 'dbgMenu';
+  const labels = [, ['dveře'], ['Zrzek'], ['let']];
+  for (let n = 1; n <= CHAPTERS; n++) {
+    const row = document.createElement('div'); row.textContent = `${n === CHAPTER ? '▶' : ' '} KAP ${n}:`;
+    for (const k in DEBUG_SCENES) {
+      const a = document.createElement('a');
+      a.textContent = k === 'cutscena' ? 'cutscéna: ' + labels[n][0] : DEBUG_SCENES[k];
+      a.addEventListener('click', e => { e.stopPropagation(); if (n === CHAPTER) debugScene(k); else location.href = chapterUrl(n, 'scena=' + k); });
+      row.appendChild(a);
+    }
+    m.appendChild(row);
+  }
+  const hint = document.createElement('div'); hint.style.color = '#5a5'; hint.textContent = 'P nesmrtelnost · O předměty · I teleport · K splnit kapitolu · L další kapitola';
+  m.appendChild(hint);
+  for (const ev of ['click', 'mousedown']) m.addEventListener(ev, e => e.stopPropagation());
+  document.body.appendChild(m);
+  // při hře (zamčená myš) menu nepřekáží
+  document.addEventListener('pointerlockchange', () => { m.style.display = document.pointerLockElement === canvas ? 'none' : 'block'; });
+  const sc = PARAMS.get('scena');
+  if (sc && DEBUG_SCENES[sc]) $('title').querySelector('.blink').textContent = 'KLIKNI: PŘEHRÁT „' + DEBUG_SCENES[sc].toUpperCase() + '“';
+}
 // debug: rovnou splnit cíl kapitoly (spustí závěrečnou cutscénu)
 function debugFinish() {
+  if (CH3) return startFlight();
   if (CH2) {
     if (!zrzekAlive()) return;
     openCells.add(kennelDoor.c + ',' + kennelDoor.r);
@@ -2523,9 +3082,10 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // ===================================================================
 newRun();
 // pohled na titulní obrazovce
-if (CH2) { player.pos.set(22 * CELL, 0, 12 * CELL); } else player.pos.set(15 * CELL, 0, 13 * CELL);
+player.pos.set(byCh(15, 22, 17) * CELL, 0, byCh(13, 12, 5) * CELL);
 player.yaw = 0;
 function updateEnemies(dt) {
+  if (CH3) return updateBilly(dt);
   if (!CH2) return updateBill(dt);
   updateZrzek(dt);
   if (state === 'caught') return;
@@ -2541,7 +3101,7 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (now - last) / 1000); last = now; time += dt;
   if (state === 'play' || state === 'note') {
-    updatePlayer(dt); updateItems(dt); updateMixer(dt); updateCh2World(dt);
+    updatePlayer(dt); updateItems(dt); updateMixer(dt); updateCh2World(dt); updateCh3World(dt);
     updateEnemies(dt);
     if (CH2) updateCurse(dt);
     if (state === 'play' || state === 'note') { updateInteract(); checkSoftlock(dt); }
@@ -2554,12 +3114,12 @@ function loop(now) {
   else if (state === 'title' || state === 'intro') {
     player.yaw = Math.sin(time * .15) * .6;
     camera.position.set(player.pos.x, 1.6, player.pos.z); camera.rotation.set(0, player.yaw, 0);
-    updateEnemies(dt); updateCh2World(dt);
+    updateEnemies(dt); updateCh2World(dt); updateCh3World(dt);
   }
   updateAtmosphere(dt); updateHUD(dt); drawGrain(); drawMap();
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
-window.__game = { scene, camera, hemi, flashlight, bill, zrzek, dog, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene };
+window.__game = { scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene };
 </script>
 </body>

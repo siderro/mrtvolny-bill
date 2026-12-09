@@ -27,6 +27,7 @@ Posíláme jen název události. Nikdy text, obsah formulářů, e-maily ani jin
 | `bill-chytil` | prohra (Bill chytí hráče) | = path | při každé prohře |
 | `bill-vylecen` | výhra (podání léku) | = path | při každé výhře |
 | `nova-hra` | restart z obrazovky prohry (z výhry se pokračuje do kapitoly 2) | = path | 1× za relaci |
+| `cutscena-dvere-preskocena` | hráč přeskočil cutscénu se dveřmi a schody do sklepa | = path | při každém přeskočení |
 
 „1× za relaci“ = klíč v `sessionStorage` (záložně `Set` v paměti), takže číslo ≈ počet návštěv, ne počet akcí.
 
@@ -51,10 +52,31 @@ Kapitola 2 je stejná stránka s parametrem `?kapitola=2`. Kvůli `path: () => l
 | `zrzek-otrok` | prohra: kletba, dotek Zrzka, nebo tě viděl vlézt do skříně | při každé prohře |
 | `pes-kousl` | prohra: pes tě rozkousal | při každé prohře |
 | `zrzek-porazen` | výhra (pes rozkousal Zrzka) | při každé výhře |
-| `kap2-nova-hra` | restart kapitoly 2 | 1× za relaci |
+| `cutscena-zrzek-preskocena` | hráč přeskočil „dead cam“ (pes a Zrzek) | při každém přeskočení |
+| `kap2-nova-hra` | restart kapitoly 2 po prohře (z výhry se pokračuje do kapitoly 3) | 1× za relaci |
 
 **Trychtýř kapitoly 2:** `kap2-start` → `predmet-klic*` → `klic-slepeny` → `pes-vypusten` → `zrzek-porazen`.
 **Obtížnost:** `zrzek-otrok` + `pes-kousl` : `zrzek-porazen`.
+
+### Kapitola 3 (Půda, `?kapitola=3`)
+Stejná stránka s parametrem `?kapitola=3`, zobrazení se počítá do `/`. Kolik lidí do ní došlo, ukazuje `kap3-start`.
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `kap3-pokracovat` | klik na obrazovce výhry kapitoly 2 (přechod na půdu) | 1× za relaci |
+| `kap3-start` | klik „Vylez na půdu“ | 1× za relaci |
+| `predmet-drevo`, `predmet-platno`, `predmet-drzadlo`, `predmet-plechovka` | první sebrání daného předmětu | 1× za relaci |
+| `vzkaz-billy`, `vzkaz-rogalo`, `vzkaz-okno` | přečtení daného vzkazu | 1× za relaci na vzkaz |
+| `plechovka-hod` | první hozená plechovka | 1× za relaci |
+| `kap3-rogalo` | rogalo stlučené na pracovním stole | 1× za relaci |
+| `skrin` | sdílené s kapitolami 1 a 2 | 1× za relaci |
+| `billy-chytila` | prohra: Billy tě nahmatala nebo slyšela vlézt do skříně | při každé prohře |
+| `kap3-utek` | výhra (skok oknem s rogalem) | při každé výhře |
+| `cutscena-let-preskocena` | hráč přeskočil let na rogalu | při každém přeskočení |
+| `kap3-nova-hra` | restart kapitoly 3 (po prohře i po výhře) | 1× za relaci |
+
+**Trychtýř kapitoly 3:** `kap3-start` → `predmet-drevo|platno|drzadlo` → `kap3-rogalo` → `kap3-utek`.
+**Obtížnost:** `billy-chytila` : `kap3-utek`.
 
 ## UTM konvence
 Odkazy, které sami šíříme:
