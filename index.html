@@ -2051,7 +2051,7 @@ function updateCh3World(dt) {
   if (bench3.stage === 'building') {
     bench3.t += dt; bench3.hitT -= dt;
     attic.glider.scale.setScalar(.15 + .25 * Math.min(1, bench3.t / 4));
-    if (bench3.hitT <= 0) { bench3.hitT = .5; SFX.hammer(); makeNoise(attic.benchFront, 9); }
+    if (bench3.hitT <= 0) { bench3.hitT = .5; SFX.hammer(); makeNoise(attic.benchFront, 80); }   // kladivo je slyšet po celé půdě
     if (bench3.t > 4) {
       bench3.stage = 'done'; SFX.ding();
       showMsg('Rogalo je hotové! Vezmi si ho ze stolu.', 3);
