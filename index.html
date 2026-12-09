@@ -39,7 +39,7 @@
   #curse { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120,0,180,0) 25%, rgba(110,0,170,.85) 100%); }
   #nightmare { position: fixed; inset: 0; pointer-events: none; display: none; background: radial-gradient(ellipse at center, rgba(60,0,0,0) 30%, rgba(40,0,10,.95) 100%); mix-blend-mode: multiply; }
   #map { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-.6deg); display: none; pointer-events: none; box-shadow: 0 0 40px #000; max-width: calc(100% - 32px); }
-  .chbtn { display: inline-block; margin-top: 18px; padding: 8px 16px; border: 2px solid #6a3a8a; color: #d9a0ff; font-size: 16px; letter-spacing: 2px; background: rgba(40,10,60,.6); }
+  .chbtn { display: inline-block; margin: 18px 6px 0; padding: 8px 16px; border: 2px solid #6a3a8a; color: #d9a0ff; font-size: 16px; letter-spacing: 2px; background: rgba(40,10,60,.6); }
   .chbtn:hover { background: rgba(80,20,110,.8); }
 
   .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -103,7 +103,7 @@
     Hraj se sluchátky.
   </div>
   <div class="blink">KLIKNI PRO START</div>
-  <div class="chbtn" id="chapterBtn" style="display:none"></div>
+  <div id="chapters"></div>
   <div class="credit">Hru vymyslel a vytvořil <b>Olaf</b></div>
 </div>
 
@@ -152,11 +152,17 @@ import * as THREE from 'three';
 const PARAMS = new URLSearchParams(location.search);
 const DEBUG = PARAMS.has('debug');
 // Kapitola se volí při načtení stránky (?kapitola=2), každá má vlastní mapu i scénu.
-const CHAPTER = PARAMS.get('kapitola') === '2' ? 2 : 1;
-const CH2 = CHAPTER === 2;
-const chapterUrl = n => '?' + (n === 2 ? 'kapitola=2' : '') + (DEBUG ? (n === 2 ? '&' : '') + 'debug' : '');
-let unlocked2 = false;
-try { unlocked2 = localStorage.getItem('mb:kapitola2') === '1'; } catch (e) { /* bez úložiště */ }
+const CHAPTERS = 2;
+const CHAPTER = Math.min(CHAPTERS, Math.max(1, parseInt(PARAMS.get('kapitola'), 10) || 1));
+const CH2 = CHAPTER === 2, CH3 = CHAPTER === 3;
+const byCh = (a, b, c) => CH3 ? c : CH2 ? b : a;   // hodnota podle kapitoly
+const chapterUrl = (n, extra = '') => '?' + [n > 1 ? 'kapitola=' + n : '', DEBUG ? 'debug' : '', extra].filter(Boolean).join('&');
+const CHAPTER_NAMES = ['', 'MRTVOLNÝ BILL', 'ZRZEK ČARODĚJ', 'PŮDA'];
+function isUnlocked(n) {
+  if (n === 1 || DEBUG) return true;
+  try { return localStorage.getItem('mb:kapitola' + n) === '1'; } catch (e) { return false; }
+}
+function unlock(n) { try { localStorage.setItem('mb:kapitola' + n, '1'); } catch (e) { /* bez úložiště */ } }
 
 // ===================================================================
 // MĚŘENÍ (GoatCounter, bez cookies) — viz docs/kpi.md
@@ -2286,13 +2292,15 @@ if (CH2) {
   $('winText').innerHTML = 'Pes rozkousal Zrzka i jeho hůl. Fialová světla zhasla a kletba je navždy pryč.<br>' +
     'Po schodech seběhl Bill s limčou v ruce. „Hodnej pejsek,“ řekl. „A ty taky.“';
   $('winNext').textContent = 'KLIKNI PRO NOVOU HRU';
-  $('chapterBtn').textContent = '◀ KAPITOLA 1';
-  $('chapterBtn').style.display = 'inline-block';
-} else if (unlocked2) {
-  $('chapterBtn').textContent = '▶ KAPITOLA 2: ZRZEK ČARODĚJ';
-  $('chapterBtn').style.display = 'inline-block';
 }
-$('chapterBtn').addEventListener('click', e => { e.stopPropagation(); location.href = chapterUrl(CH2 ? 1 : 2); });
+// výběr z odemčených kapitol
+for (let n = 1; n <= CHAPTERS; n++) {
+  if (n === CHAPTER || !isUnlocked(n)) continue;
+  const b = document.createElement('div'); b.className = 'chbtn';
+  b.textContent = `${n < CHAPTER ? '◀' : '▶'} KAPITOLA ${n}: ${CHAPTER_NAMES[n]}`;
+  b.addEventListener('click', e => { e.stopPropagation(); location.href = chapterUrl(n); });
+  $('chapters').appendChild(b);
+}
 
 $('title').addEventListener('click', () => { initAudio(); showScreen('intro'); state = 'intro'; });
 $('intro').addEventListener('click', () => {
@@ -2306,7 +2314,7 @@ $('lose').addEventListener('click', restart);
 $('win').addEventListener('click', () => {
   if (CH2) return restart();
   // po vyléčení Billa pokračuje kapitola 2 (nová stránka, vlastní mapa)
-  try { localStorage.setItem('mb:kapitola2', '1'); } catch (e) { /* bez úložiště */ }
+  unlock(2);
   trackOnce('kap2-pokracovat', 'kap2-pokracovat');
   setTimeout(() => { location.href = chapterUrl(2); }, 150);   // ať stihne odejít měření
 });
@@ -2340,7 +2348,7 @@ addEventListener('keydown', e => {
   if (CH2 && e.code === 'Space' && !e.repeat) resistCurse();
   if (CH2 && e.code === 'KeyM' && state === 'play') toggleMap();
   if (CH2 && e.code === 'KeyN' && state === 'play') toggleNightmare();
-  if (DEBUG && e.code === 'KeyL') location.href = chapterUrl(CH2 ? 1 : 2);   // přepnout kapitolu
+  if (DEBUG && e.code === 'KeyL') location.href = chapterUrl(CHAPTER % CHAPTERS + 1);   // další kapitola
   if (DEBUG && e.code === 'KeyP') godMode = !godMode;
   if (DEBUG && e.code === 'KeyO') {
     if (CH2) Object.assign(player.inv, { klic1: true, klic2: true, lepidlo: true, kost: player.inv.kost + 3 });
