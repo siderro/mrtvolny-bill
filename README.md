@@ -31,7 +31,7 @@ Mezi kapitolami běží krátké cutscény v enginu hry (mezerník nebo klik je 
 
 ## Debug režim
 `index.html?debug` (nic se neměří, všechny kapitoly jsou odemčené). Funguje jen lokálně (`localhost`, `127.0.0.1`, soubor z disku); na webu se `?debug` ignoruje a `?kapitola=N` pustí jen kapitolu, kterou si hráč odemkl dohráním té předchozí.
-- **Debug menu** vlevo dole (když není zamčená myš): pro každou kapitolu jde spustit hru, intro, závěrečnou cutscénu, obrazovku výhry i prohry. Scéna z jiné kapitoly se otevře jako `?kapitola=N&debug&scena=hra|intro|cutscena|vyhra|prohra` a spustí se prvním klikem.
+- **Debug menu** vlevo dole (když není zamčená myš): pro každou kapitolu jde spustit hru, intro, závěrečnou cutscénu, obrazovku výhry i prohry, v kapitole 1 navíc vyléčení Billa. Scéna z jiné kapitoly se otevře jako `?kapitola=N&debug&scena=hra|intro|vyleceni|cutscena|vyhra|prohra` a spustí se prvním klikem.
 - **P** nesmrtelnost, **O** předměty, **I** teleport, **K** splnit kapitolu (spustí závěrečnou cutscénu), **L** další kapitola.
 
 Nápady na později: [docs/backlog.md](docs/backlog.md).

@@ -57,6 +57,10 @@
   .screen.show { display: flex; }
   h1 { font-size: clamp(40px, 9vw, 92px); margin: 0 0 6px; color: #a80000; letter-spacing: 6px;
     text-shadow: 0 0 18px #500, 4px 4px 0 #000; font-family: Georgia, "Times New Roman", serif; font-style: italic; }
+  #title h1 { font-size: clamp(22px, 4vw, 40px); letter-spacing: 4px; margin-bottom: 18px; }
+  .chno { font-size: 16px; letter-spacing: 6px; text-transform: uppercase; color: #e6c46a; opacity: .8; }
+  .chapter { font-size: clamp(38px, 8.5vw, 86px); line-height: 1.1; margin: 2px 0 14px; color: #e6c46a; letter-spacing: 3px;
+    text-shadow: 0 0 22px currentColor, 4px 4px 0 #000; font-family: Georgia, "Times New Roman", serif; font-style: italic; }
   .sub { font-size: 18px; color: #a59a80; margin-bottom: 28px; }
   .controls { font-size: 14px; line-height: 1.8; color: #9c927a; margin-bottom: 28px; }
   .controls b { color: #e0d2a8; }
@@ -107,6 +111,8 @@
 
 <div class="screen show" id="title">
   <h1>Mrtvolný Bill</h1>
+  <div class="chno">Kapitola 1</div>
+  <div class="chapter">Vila</div>
   <div class="sub">Bill měl obří vilu na kraji města. Měl.</div>
   <div class="controls">
     <b>WASD</b> pohyb · <b>myš</b> rozhlížení · <b>Shift</b> běh · <b>C</b> plížení<br>
@@ -300,7 +306,7 @@ const NOTE_SLUGS = CH3 ? { '2,3': 'billy', '16,9': 'rogalo', '29,5': 'okno' } : 
   ? { '3,8': 'doupe', '22,7': 'sklad', '42,3': 'kotec', '9,17': 'dilna', '2,31': 'sklep' }
   : { '7,4': 'kuchyn', '22,4': 'knihovna', '29,2': 'loznice', '14,13': 'hala' };
 const NOTES = CH3 ? {
-  '2,3': 'Billy je Billova holka. Když Zrzek proklel Billa, proklel ji taky. Oči má zavázané a nevidí vůbec nic.<br><br>Zato SLYŠÍ ÚPLNĚ VŠECHNO. Každý krok, každé vrznutí prkna.<br><br>Plížit se! (C)',
+  '2,3': 'Billy je Billova holka. Když Zrzek proklel Billa, proklel ji taky. Oči má bílé a prázdné a nevidí vůbec nic.<br><br>Zato má obří uši a SLYŠÍ ÚPLNĚ VŠECHNO. Každý krok, každé vrznutí prkna.<br><br>Plížit se! (C)',
   '16,9': 'ROGALO, návod:<br><br>DŘEVO na kostru.<br>PLÁTNO na křídlo.<br>DRŽADLO, ať je se čeho držet.<br><br>Stlouct na pracovním stole. Pozor, kladivo dělá rámus. Pak se radši ztrať.',
   '29,5': 'Dveře dolů se zabouchly. Jediná cesta ven je tohle kulaté okno.<br><br>Bez rogala je to čtyři patra dolů.<br><br>Když po tobě Billy půjde, hoď plechovku na druhou stranu. Půjde po zvuku.',
 } : CH2 ? {
@@ -1243,9 +1249,10 @@ function makeItemMesh(type) {
     const fl = new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8), lam({ color: 0x40ff60, emissive: 0x20a030 })); fl.position.y = .1; g.add(fl);
   } else if (type === 'klic1' || type === 'klic2') {
     // polovina klíče: jedna má očko, druhá zuby
-    const shaft = new THREE.Mesh(box(.16, .035, .035), MAT.brass); shaft.position.set(type === 'klic1' ? .06 : -.06, .05, 0); g.add(shaft);
-    if (type === 'klic1') { const ring = new THREE.Mesh(new THREE.TorusGeometry(.06, .02, 6, 12), MAT.brass); ring.position.set(-.07, .05, 0); g.add(ring); }
-    else for (const k of [-.1, -.03]) { const t = new THREE.Mesh(box(.03, .06, .035), MAT.brass); t.position.set(k, .015, 0); g.add(t); }
+    const km = lam({ ...glow(0xffc030), emissiveIntensity: .6 });   // svítí, ať jde ve tmě sklepa najít
+    const shaft = new THREE.Mesh(box(.16, .035, .035), km); shaft.position.set(type === 'klic1' ? .06 : -.06, .05, 0); g.add(shaft);
+    if (type === 'klic1') { const ring = new THREE.Mesh(new THREE.TorusGeometry(.06, .02, 6, 12), km); ring.position.set(-.07, .05, 0); g.add(ring); }
+    else for (const k of [-.1, -.03]) { const t = new THREE.Mesh(box(.03, .06, .035), km); t.position.set(k, .015, 0); g.add(t); }
   } else if (type === 'lepidlo') {
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .2, 10), lam({ map: ITEM_TEX.lepidlo, emissive: 0x2a2a2a })); tube.rotation.z = Math.PI / 2; tube.position.y = .05; g.add(tube);
     const cap = new THREE.Mesh(new THREE.ConeGeometry(.04, .07, 8), lam({ color: 0xd01010, emissive: 0x300000 })); cap.rotation.z = -Math.PI / 2; cap.position.set(.13, .05, 0); g.add(cap);
@@ -1267,7 +1274,7 @@ function makeItemMesh(type) {
   } else if (type === 'plechovka') {
     const can = new THREE.Mesh(new THREE.CylinderGeometry(.06, .06, .16, 10), lam({ map: TEX.plechovka, emissive: 0x2a2a2a })); can.position.y = .08; g.add(can);
   }
-  g.scale.setScalar(1.5);
+  g.scale.setScalar(type === 'klic1' || type === 'klic2' ? 3 : 1.5);
   return g;
 }
 
@@ -1916,7 +1923,7 @@ function animateDog(dt) {
 
 // ===================================================================
 // KAPITOLA 3: BILLY (Billova přítelkyně)
-// Zrzek ji proklel taky: oči má zavázané a nevidí nic. Zato slyší každé vrznutí.
+// Zrzek ji proklel taky: oči má bílé a prázdné a nevidí nic. Zato slyší každé vrznutí.
 // Jde po zvuku: kroky, běh, vrzající prkna, zatloukání, hozená plechovka.
 // ===================================================================
 const billy = CH3 ? (function buildBilly() {
@@ -1934,9 +1941,22 @@ const billy = CH3 ? (function buildBilly() {
   }
   const head = new THREE.Group(); head.position.y = 1.95; body.add(head);
   head.add(new THREE.Mesh(box(.3, .36, .3), skin));
-  // obvaz přes oči, prosáklý
-  const band = new THREE.Mesh(box(.32, .1, .32), lam({ color: 0xc8c0b0, emissive: 0x181614 })); band.position.y = .05; head.add(band);
-  for (const ex of [-.08, .08]) { const st = new THREE.Mesh(box(.07, .06, .01), lam({ color: 0x4a0c0c })); st.position.set(ex, .04, .162); head.add(st); }
+  // slepé oči: černé důlky, v nich mléčně bílé bulvy bez zorniček, pod nimi tmavé stružky
+  const blindM = lam({ color: 0xe4e8e4, emissive: 0x6a706c }), streakM = lam({ color: 0x1a0c0c });
+  for (const ex of [-.08, .08]) {
+    const socket = new THREE.Mesh(box(.11, .11, .01), MAT.black); socket.position.set(ex, .05, .152); head.add(socket);
+    const eye = new THREE.Mesh(box(.075, .075, .012), blindM); eye.position.set(ex, .05, .157); head.add(eye);
+    const streak = new THREE.Mesh(box(.018, .13, .01), streakM); streak.position.set(ex * 1.2, -.07, .152); head.add(streak);
+  }
+  // velké odstáté uši: poslouchá jimi
+  const earM = lam({ color: 0x6a5a58 }), ears = [];
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Group(); ear.position.set(sx * .19, .03, -.02); ear.rotation.y = sx * .35;
+    const lobe = new THREE.Mesh(box(.22, .32, .04), skin); lobe.position.x = sx * .11; ear.add(lobe);
+    const tip = new THREE.Mesh(box(.12, .1, .04), skin); tip.position.set(sx * .15, .2, 0); ear.add(tip);
+    const inner = new THREE.Mesh(box(.14, .22, .01), earM); inner.position.set(sx * .11, 0, .022); ear.add(inner);
+    head.add(ear); ears.push(ear);
+  }
   const mouth = new THREE.Mesh(box(.14, .02, .01), MAT.black); mouth.position.set(0, -.1, .152); head.add(mouth);
   // dlouhé černé vlasy
   const top = new THREE.Mesh(box(.34, .08, .34), hairM); top.position.y = .2; head.add(top);
@@ -1945,7 +1965,7 @@ const billy = CH3 ? (function buildBilly() {
   root.scale.setScalar(.92);
   scene.add(root);
   return {
-    root, body, arms, head,
+    root, body, arms, head, ears,
     pos: root.position, yaw: 0, state: 'patrol', path: null, pi: 0, goal: null, speed: 0, wait: 0, look: 0,
     heard: new THREE.Vector3(), sinceHeard: 99, repath: 0, phaseT: 0, walkT: 0, stepAcc: 0, humT: 4, patrolIdx: 0, reach: 0,
     catchPose() { arms[0].rotation.x = -1.6; arms[1].rotation.x = -1.6; },
@@ -2032,6 +2052,9 @@ function animateBilly(dt) {
   b.body.position.x = b.state === 'chase' ? (Math.random() - .5) * .03 : 0;
   b.head.rotation.z = b.state === 'listen' ? .45 : Math.sin(time * .9) * .1;
   b.head.rotation.y = b.state === 'listen' || b.look > 0 ? Math.sin(time * 3) * .5 : 0;
+  // uši stříhají, když naslouchá
+  const twitch = b.state === 'listen' || b.look > 0 ? Math.sin(time * 9) * .22 : Math.sin(time * 1.3) * .05;
+  b.ears[0].rotation.y = -.35 - twitch; b.ears[1].rotation.y = .35 + twitch;
 }
 
 // pracovní stůl: stlouct rogalo ze tří dílů
@@ -2907,10 +2930,16 @@ function newRunCh2() {
 // ===================================================================
 let state = 'title', time = 0;
 function lock() { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
+// velký název kapitoly na titulní obrazovce
+function titleChapter(name, color) {
+  const no = $('title').querySelector('.chno'), ch = $('title').querySelector('.chapter');
+  no.textContent = 'Kapitola ' + CHAPTER; ch.textContent = name; no.style.color = ch.style.color = color;
+}
 
 if (CH2) {
   document.title = 'Mrtvolný Bill: Kapitola 2';
-  $('title').querySelector('.sub').innerHTML = '<b style="color:#c070ff">Kapitola 2: Zrzek čaroděj</b><br>Bill je vyléčený. Ten, kdo ho proklel, ale pořád sedí ve sklepě.';
+  titleChapter('Zrzek čaroděj', '#c070ff');
+  $('title').querySelector('.sub').innerHTML = 'Bill je vyléčený. Ten, kdo ho proklel, ale pořád sedí ve sklepě.';
   $('title').querySelector('.controls').innerHTML =
     '<b>WASD</b> pohyb · <b>myš</b> rozhlížení · <b>Shift</b> běh · <b>C</b> plížení<br>' +
     '<b>E</b> / <b>levé tlačítko</b> sebrat, použít, schovat se · <b>F</b> baterka<br>' +
@@ -2930,7 +2959,8 @@ if (CH2) {
 }
 if (CH3) {
   document.title = 'Mrtvolný Bill: Kapitola 3';
-  $('title').querySelector('.sub').innerHTML = '<b style="color:#9ac0e0">Kapitola 3: Půda</b><br>Zrzek je poražen. Ven z vily ale vede jediná cesta: střechou.';
+  titleChapter('Půda', '#9ac0e0');
+  $('title').querySelector('.sub').innerHTML = 'Zrzek je poražen. Ven z vily ale vede jediná cesta: střechou.';
   $('title').querySelector('.controls').innerHTML =
     '<b>WASD</b> pohyb · <b>myš</b> rozhlížení · <b>Shift</b> běh · <b>C</b> plížení (jsi neslyšný)<br>' +
     '<b>E</b> / <b>levé tlačítko</b> sebrat, použít, schovat se · <b>F</b> baterka<br>' +
@@ -2938,7 +2968,7 @@ if (CH3) {
     'Hraj se sluchátky.';
   $('intro').querySelector('.story').innerHTML =
     'Zrzek je pryč, jenže dveře vily se zabouchly a nejdou otevřít. Jediná cesta ven vede přes <em>půdu</em>.<br><br>' +
-    'Na půdě bydlí <em>Billy</em>, Billova přítelkyně. Zrzek ji proklel taky: oči má zavázané a <em>nevidí vůbec nic</em>. Zato <em>slyší každé vrznutí</em>.<br><br>' +
+    'Na půdě bydlí <em>Billy</em>, Billova přítelkyně. Zrzek ji proklel taky: oči má bílé a prázdné a <em>nevidí vůbec nic</em>. Zato jí narostly obří uši a <em>slyší každé vrznutí</em>.<br><br>' +
     'Najdi <em>dřevo</em>, <em>plátno</em> a <em>držadlo</em> a na <em>pracovním stole</em> z nich stluč <em>rogalo</em>. ' +
     'Pak vyskoč <em>kulatým oknem</em> na druhém konci půdy.<br><br>' +
     'Když se plížíš (<em>C</em>), neslyší tě. Běh a vrzající prkna tě prozradí. Hozená <em>plechovka</em> ji odláká.';
@@ -3034,12 +3064,20 @@ addEventListener('keydown', e => {
 // DEBUG MENU (?debug): přehrání kapitol, cutscén a předělových obrazovek
 // Scéna z jiné kapitoly se otevře přes ?kapitola=N&debug&scena=… a spustí se prvním klikem.
 // ===================================================================
-const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let'), vyhra: 'výhra', prohra: 'prohra' };
+const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let'), vyhra: 'výhra', prohra: 'prohra' };
+const DEBUG_ONLY_CH = { vyleceni: 1 };   // scény, které má jen jedna kapitola
 function debugScene(name) {
   if (cut) return;   // cutscénu nejdřív nech doběhnout nebo ji přeskoč
+  if (DEBUG_ONLY_CH[name] && DEBUG_ONLY_CH[name] !== CHAPTER) name = 'hra';
   initAudio(); newRun(); state = 'play'; showScreen(null); hud(true);
   if (name === 'hra') lock();
   else if (name === 'intro') { state = 'intro'; hud(false); showScreen('intro'); }
+  else if (name === 'vyleceni') {
+    // postav hráče před Billa čelem k němu a podej lék
+    player.pos.set(bill.pos.x + 3, 0, bill.pos.z); collideCircle(player.pos, .3);
+    player.yaw = Math.atan2(player.pos.x - bill.pos.x, player.pos.z - bill.pos.z); player.pitch = 0;
+    lock(); giveCure();
+  }
   else if (name === 'cutscena') { if (CHAPTER === 1) { giveCure(); startDoorScene(); } else debugFinish(); }
   else if (name === 'vyhra') { if (CHAPTER === 1) giveCure(); state = 'winScreen'; hud(false); showScreen('win'); }
   else if (name === 'prohra') {
@@ -3054,6 +3092,7 @@ if (DEBUG) {
   for (let n = 1; n <= CHAPTERS; n++) {
     const row = document.createElement('div'); row.textContent = `${n === CHAPTER ? '▶' : ' '} KAP ${n}:`;
     for (const k in DEBUG_SCENES) {
+      if (DEBUG_ONLY_CH[k] && DEBUG_ONLY_CH[k] !== n) continue;
       const a = document.createElement('a');
       a.textContent = k === 'cutscena' ? 'cutscéna: ' + labels[n][0] : DEBUG_SCENES[k];
       a.addEventListener('click', e => { e.stopPropagation(); if (n === CHAPTER) debugScene(k); else location.href = chapterUrl(n, 'scena=' + k); });
