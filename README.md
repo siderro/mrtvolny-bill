@@ -30,7 +30,7 @@ Otevři `index.html` v prohlížeči, nebo spusť `python3 -m http.server` a jdi
 Mezi kapitolami běží krátké cutscény v enginu hry (mezerník nebo klik je přeskočí).
 
 ## Debug režim
-`index.html?debug` (nic se neměří, všechny kapitoly jsou odemčené):
+`index.html?debug` (nic se neměří, všechny kapitoly jsou odemčené). Funguje jen lokálně (`localhost`, `127.0.0.1`, soubor z disku); na webu se `?debug` ignoruje a `?kapitola=N` pustí jen kapitolu, kterou si hráč odemkl dohráním té předchozí.
 - **Debug menu** vlevo dole (když není zamčená myš): pro každou kapitolu jde spustit hru, intro, závěrečnou cutscénu, obrazovku výhry i prohry. Scéna z jiné kapitoly se otevře jako `?kapitola=N&debug&scena=hra|intro|cutscena|vyhra|prohra` a spustí se prvním klikem.
 - **P** nesmrtelnost, **O** předměty, **I** teleport, **K** splnit kapitolu (spustí závěrečnou cutscénu), **L** další kapitola.
 

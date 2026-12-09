@@ -162,10 +162,15 @@
 import * as THREE from 'three';
 
 const PARAMS = new URLSearchParams(location.search);
-const DEBUG = PARAMS.has('debug');
+// Debug režim (cheaty, všechny kapitoly) funguje jen lokálně, na webu se parametr ignoruje.
+const LOCAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
+const DEBUG = LOCAL && PARAMS.has('debug');
 // Kapitola se volí při načtení stránky (?kapitola=2), každá má vlastní mapu i scénu.
 const CHAPTERS = 3;
-const CHAPTER = Math.min(CHAPTERS, Math.max(1, parseInt(PARAMS.get('kapitola'), 10) || 1));
+// Na kapitolu, kterou hráč ještě neodemkl, se přes URL skočit nedá: spustí se kapitola 1.
+const WANTED = Math.min(CHAPTERS, Math.max(1, parseInt(PARAMS.get('kapitola'), 10) || 1));
+const CHAPTER = isUnlocked(WANTED) ? WANTED : 1;
+if (CHAPTER !== WANTED) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* adresa zůstane */ } }
 const CH2 = CHAPTER === 2, CH3 = CHAPTER === 3;
 const byCh = (a, b, c) => CH3 ? c : CH2 ? b : a;   // hodnota podle kapitoly
 const chapterUrl = (n, extra = '') => '?' + [n > 1 ? 'kapitola=' + n : '', DEBUG ? 'debug' : '', extra].filter(Boolean).join('&');
