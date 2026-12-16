@@ -88,10 +88,36 @@ Let na rogalu mezi halucinacemi, na konci uhodí blesk. Stejná stránka s param
 | `kap4-pad` | prohra: třetí zásah halucinací, rogalo se zřítí | při každé prohře |
 | `kap4-blesk` | dokončení: vydržel 90 s, uhodil blesk | při každém dokončení |
 | `cutscena-blesk-preskocena`, `cutscena-pad-preskocena` | hráč přeskočil blesk / pád | při každém přeskočení |
-| `kap4-nova-hra` | restart kapitoly 4 (po prohře i po dokončení) | 1× za relaci |
+| `kap4-nova-hra` | restart kapitoly 4 po prohře (z dokončení se pokračuje do kapitoly 5) | 1× za relaci |
 
 **Trychtýř kapitoly 4:** `kap4-start` → `kap4-blesk`.
 **Obtížnost:** `kap4-pad` : `kap4-blesk`.
+
+### Kapitola 5 (Továrna, `?kapitola=5`, level vymyslel Diviš)
+Poslední kapitola: Drzek, Mrzek, granáty a útěk branou, pak titulky. Stejná stránka s parametrem `?kapitola=5`, zobrazení se počítá do `/`.
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `kap5-pokracovat` | klik na obrazovce po blesku v kapitole 4 (přechod do továrny) | 1× za relaci |
+| `kap5-start` | klik „Vstaň“ | 1× za relaci |
+| `predmet-granat`, `predmet-medail1`, `predmet-medail2` | první sebrání granátu / Drzkovy / Mrzkovy půlky medailonku | 1× za relaci |
+| `vzkaz-satna`, `vzkaz-drzek`, `vzkaz-dvere`, `vzkaz-mrzek`, `vzkaz-brana` | přečtení daného vzkazu | 1× za relaci na vzkaz |
+| `granat-hod` | první hozený granát | 1× za relaci |
+| `drzek-porazen` | Drzka zasáhl granát | 1× za relaci |
+| `dvere-odpaleny` | odpálené ocelové dveře do kotelny | 1× za relaci |
+| `mrzek-porazen` | Mrzka zasáhl granát | 1× za relaci |
+| `medailonek-cely` | sebrané obě půlky, brána se otevírá | 1× za relaci |
+| `skrin` | sdílené s kapitolami 1–3 | 1× za relaci |
+| `drzek-chytil`, `mrzek-chytil` | prohra: o poslední život tě připravil Drzek / Mrzek | při každé prohře |
+| `kap5-vybuch` | prohra: poslední život vzal vlastní granát nebo vybuchlý sud | při každé prohře |
+| `kap5-utek` | výhra: útěk branou ven | při každé výhře |
+| `konec-hry` | zobrazení titulků | 1× za relaci |
+| `titulky-dokoukane` | titulky dojely až do konce (nebyly přeskočené) | 1× za relaci |
+| `cutscena-pad5-preskocena`, `cutscena-utek-preskocena`, `cutscena-vybuch-preskocena` | hráč přeskočil pád střechou / útěk / vlastní výbuch | při každém přeskočení |
+| `kap5-nova-hra` | restart kapitoly 5 po prohře (z titulků se jde na kapitolu 1) | 1× za relaci |
+
+**Trychtýř kapitoly 5:** `kap5-start` → `predmet-granat` → `drzek-porazen` → `dvere-odpaleny` → `mrzek-porazen` → `kap5-utek` → `titulky-dokoukane`.
+**Obtížnost:** `drzek-chytil` + `mrzek-chytil` + `kap5-vybuch` : `kap5-utek`.
 
 ## UTM konvence
 Odkazy, které sami šíříme:
