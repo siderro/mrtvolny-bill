@@ -312,7 +312,7 @@ const NOTE_SLUGS = ATTIC ? { '2,3': 'billy', '16,9': 'rogalo', '29,5': 'okno' } 
   ? { '3,8': 'doupe', '22,7': 'sklad', '42,3': 'kotec', '9,17': 'dilna', '2,31': 'sklep' }
   : { '7,4': 'kuchyn', '22,4': 'knihovna', '29,2': 'loznice', '14,13': 'hala' };
 const NOTES = ATTIC ? {
-  '2,3': 'Billy je Billova holka. Když Zrzek proklel Billa, proklel ji taky. Oči má bílé a prázdné a nevidí vůbec nic.<br><br>Zato má obří uši a SLYŠÍ ÚPLNĚ VŠECHNO. Každý krok, každé vrznutí prkna.<br><br>Plížit se! (C)',
+  '2,3': 'Billy je Billova holka. Když Zrzek proklel Billa, proklel ji taky. Oči má bílé a prázdné a nevidí vůbec nic.<br><br>Zato má strašně citlivé uši a SLYŠÍ ÚPLNĚ VŠECHNO. Každý krok, každé vrznutí prkna.<br><br>Plížit se! (C)',
   '16,9': 'ROGALO, návod:<br><br>DŘEVO na kostru.<br>PLÁTNO na křídlo.<br>DRŽADLO, ať je se čeho držet.<br><br>Stlouct na pracovním stole. Pozor, kladivo dělá rámus. Pak se radši ztrať.',
   '29,5': 'Dveře dolů se zabouchly. Jediná cesta ven je tohle kulaté okno.<br><br>Bez rogala je to čtyři patra dolů.<br><br>Když po tobě Billy půjde, hoď plechovku na druhou stranu. Půjde po zvuku.',
 } : CH2 ? {
@@ -1959,13 +1959,11 @@ const billy = CH3 ? (function buildBilly() {
     const eye = new THREE.Mesh(box(.075, .075, .012), blindM); eye.position.set(ex, .05, .157); head.add(eye);
     const streak = new THREE.Mesh(box(.018, .13, .01), streakM); streak.position.set(ex * 1.2, -.07, .152); head.add(streak);
   }
-  // velké odstáté uši: poslouchá jimi
-  const earM = lam({ color: 0x6a5a58 }), ears = [];
+  // malé uši schované pod vlasy
+  const ears = [];
   for (const sx of [-1, 1]) {
-    const ear = new THREE.Group(); ear.position.set(sx * .19, .03, -.02); ear.rotation.y = sx * .35;
-    const lobe = new THREE.Mesh(box(.22, .32, .04), skin); lobe.position.x = sx * .11; ear.add(lobe);
-    const tip = new THREE.Mesh(box(.12, .1, .04), skin); tip.position.set(sx * .15, .2, 0); ear.add(tip);
-    const inner = new THREE.Mesh(box(.14, .22, .01), earM); inner.position.set(sx * .11, 0, .022); ear.add(inner);
+    const ear = new THREE.Group(); ear.position.set(sx * .15, .02, 0); ear.rotation.y = sx * .35;
+    const lobe = new THREE.Mesh(box(.04, .08, .03), skin); lobe.position.x = sx * .02; ear.add(lobe);
     head.add(ear); ears.push(ear);
   }
   const mouth = new THREE.Mesh(box(.14, .02, .01), MAT.black); mouth.position.set(0, -.1, .152); head.add(mouth);
@@ -3282,7 +3280,7 @@ if (CH3) {
     'Hraj se sluchátky.';
   $('intro').querySelector('.story').innerHTML =
     'Zrzek je pryč, jenže dveře vily se zabouchly a nejdou otevřít. Jediná cesta ven vede přes <em>půdu</em>.<br><br>' +
-    'Na půdě bydlí <em>Billy</em>, Billova přítelkyně. Zrzek ji proklel taky: oči má bílé a prázdné a <em>nevidí vůbec nic</em>. Zato jí narostly obří uši a <em>slyší každé vrznutí</em>.<br><br>' +
+    'Na půdě bydlí <em>Billy</em>, Billova přítelkyně. Zrzek ji proklel taky: oči má bílé a prázdné a <em>nevidí vůbec nic</em>. Zato má strašně citlivé uši a <em>slyší každé vrznutí</em>.<br><br>' +
     'Najdi <em>dřevo</em>, <em>plátno</em> a <em>držadlo</em> a na <em>pracovním stole</em> z nich stluč <em>rogalo</em>. ' +
     'Pak vyskoč <em>kulatým oknem</em> na druhém konci půdy.<br><br>' +
     'Když se plížíš (<em>C</em>), neslyší tě. Běh a vrzající prkna tě prozradí. Hozená <em>plechovka</em> ji odláká.';
