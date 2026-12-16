@@ -26,12 +26,13 @@ Otevři `index.html` v prohlížeči, nebo spusť `python3 -m http.server` a jdi
 1. **Mrtvolný Bill** (vila): uvař lék a podej ho Billovi.
 2. **Zrzek čaroděj** (sklep, `?kapitola=2`): slep klíč, vypusť psa a schovej se.
 3. **Půda** (`?kapitola=3`): najdi dřevo, plátno a držadlo, na pracovním stole stluč rogalo a vyskoč kulatým oknem. Hlídá tu slepá Billy, která jde po zvuku: plížení (C) je tiché, běh a vrzající prkna tě prozradí, hozená plechovka ji odláká.
+4. **Halucinace** (`?kapitola=4`): rogalo letí samo nocí a deštěm, ty uhýbáš halucinacím (vrabci s dračími křídly a ocasem, přeblikávají barvami) přes **WASD**, **šipky** nebo **myš**. Máš 3 životy. Po 90 sekundách do tebe uhodí blesk a spadneš… kam, to se dozvíš v 5. levelu.
 
 Mezi kapitolami běží krátké cutscény v enginu hry (mezerník nebo klik je přeskočí).
 
 ## Debug režim
 `index.html?debug` (nic se neměří, všechny kapitoly jsou odemčené). Funguje jen lokálně (`localhost`, `127.0.0.1`, soubor z disku); na webu se `?debug` ignoruje a `?kapitola=N` pustí jen kapitolu, kterou si hráč odemkl dohráním té předchozí.
 - **Debug menu** vlevo dole (když není zamčená myš): pro každou kapitolu jde spustit hru, intro, závěrečnou cutscénu, obrazovku výhry i prohry, v kapitole 1 navíc vyléčení Billa. Scéna z jiné kapitoly se otevře jako `?kapitola=N&debug&scena=hra|intro|vyleceni|cutscena|vyhra|prohra` a spustí se prvním klikem.
-- **P** nesmrtelnost, **O** předměty, **I** teleport, **K** splnit kapitolu (spustí závěrečnou cutscénu), **L** další kapitola.
+- **P** nesmrtelnost, **O** předměty, **I** teleport, **K** splnit kapitolu (spustí závěrečnou cutscénu), **L** další kapitola. V kapitole 4: **O** doplní životy, **I** skočí 10 s před blesk, **K** blesk hned.
 
 Nápady na později: [docs/backlog.md](docs/backlog.md).

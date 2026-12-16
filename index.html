@@ -31,6 +31,9 @@
   #eyeFill { height: 100%; width: 0; background: #d8b040; }
   #debug { position: absolute; right: 16px; bottom: 16px; font-size: 12px; color: #7f7; text-align: right; white-space: pre; }
   #slot-klic.have, #slot-rogalo.have { color: #8dff9a; border-color: #3c9a48; }
+  .slot.heart { font-size: 18px; padding: 2px 8px; }
+  .slot.heart.have { color: #ff5a6a; border-color: #a02838; }
+  #trip { position: fixed; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen; }
   #curseBox { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); text-align: center; font-size: 13px; letter-spacing: 2px; color: #d9a0ff; display: none; }
   #curseBar { width: 200px; height: 7px; margin: 4px auto 0; background: rgba(0,0,0,.6); border: 1px solid #4a2a5a; }
   #curseFill { height: 100%; width: 0; background: #b040ff; }
@@ -90,6 +93,7 @@
 <div id="hideOverlay"></div>
 <div id="vignette"></div>
 <div id="flash"></div>
+<div id="trip"></div>
 <div id="curse"></div>
 <div id="nightmare"></div>
 <canvas id="map"></canvas>
@@ -172,15 +176,17 @@ const PARAMS = new URLSearchParams(location.search);
 const LOCAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname);
 const DEBUG = LOCAL && PARAMS.has('debug');
 // Kapitola se volí při načtení stránky (?kapitola=2), každá má vlastní mapu i scénu.
-const CHAPTERS = 3;
+const CHAPTERS = 4;
 // Na kapitolu, kterou hráč ještě neodemkl, se přes URL skočit nedá: spustí se kapitola 1.
 const WANTED = Math.min(CHAPTERS, Math.max(1, parseInt(PARAMS.get('kapitola'), 10) || 1));
 const CHAPTER = isUnlocked(WANTED) ? WANTED : 1;
 if (CHAPTER !== WANTED) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* adresa zůstane */ } }
-const CH2 = CHAPTER === 2, CH3 = CHAPTER === 3;
-const byCh = (a, b, c) => CH3 ? c : CH2 ? b : a;   // hodnota podle kapitoly
+const CH2 = CHAPTER === 2, CH3 = CHAPTER === 3, CH4 = CHAPTER === 4;
+const ATTIC = CH3 || CH4;   // kapitola 4 začíná u kulatého okna půdy, staví se stejná vila
+// hodnota podle kapitoly; kapitola 4 bez vlastní hodnoty přebírá tu z kapitoly 3
+const byCh = (a, b, c, d) => CH4 ? (d === undefined ? c : d) : CH3 ? c : CH2 ? b : a;
 const chapterUrl = (n, extra = '') => '?' + [n > 1 ? 'kapitola=' + n : '', DEBUG ? 'debug' : '', extra].filter(Boolean).join('&');
-const CHAPTER_NAMES = ['', 'MRTVOLNÝ BILL', 'ZRZEK ČARODĚJ', 'PŮDA'];
+const CHAPTER_NAMES = ['', 'MRTVOLNÝ BILL', 'ZRZEK ČARODĚJ', 'PŮDA', 'HALUCINACE'];
 function isUnlocked(n) {
   if (n === 1 || DEBUG) return true;
   try { return localStorage.getItem('mb:kapitola' + n) === '1'; } catch (e) { return false; }
@@ -302,10 +308,10 @@ const cellAt = (c, r) => (r < 0 || r >= H || c < 0 || c >= W) ? '#' : MAP[r][c];
 const isSolid = (c, r) => SOLID.has(cellAt(c, r)) && !openCells.has(c + ',' + r);
 const toCell = v => Math.round(v / CELL);
 
-const NOTE_SLUGS = CH3 ? { '2,3': 'billy', '16,9': 'rogalo', '29,5': 'okno' } : CH2
+const NOTE_SLUGS = ATTIC ? { '2,3': 'billy', '16,9': 'rogalo', '29,5': 'okno' } : CH2
   ? { '3,8': 'doupe', '22,7': 'sklad', '42,3': 'kotec', '9,17': 'dilna', '2,31': 'sklep' }
   : { '7,4': 'kuchyn', '22,4': 'knihovna', '29,2': 'loznice', '14,13': 'hala' };
-const NOTES = CH3 ? {
+const NOTES = ATTIC ? {
   '2,3': 'Billy je Billova holka. Když Zrzek proklel Billa, proklel ji taky. Oči má bílé a prázdné a nevidí vůbec nic.<br><br>Zato má obří uši a SLYŠÍ ÚPLNĚ VŠECHNO. Každý krok, každé vrznutí prkna.<br><br>Plížit se! (C)',
   '16,9': 'ROGALO, návod:<br><br>DŘEVO na kostru.<br>PLÁTNO na křídlo.<br>DRŽADLO, ať je se čeho držet.<br><br>Stlouct na pracovním stole. Pozor, kladivo dělá rámus. Pak se radši ztrať.',
   '29,5': 'Dveře dolů se zabouchly. Jediná cesta ven je tohle kulaté okno.<br><br>Bez rogala je to čtyři patra dolů.<br><br>Když po tobě Billy půjde, hoď plechovku na druhou stranu. Půjde po zvuku.',
@@ -321,7 +327,7 @@ const NOTES = CH3 ? {
   '29,2': 'I C U.<br>I C U.<br>I SEE YOU.<br><br>Napsal si to na košili sám, aby nezapomněl, že pořád ještě vidí.',
   '14,13': 'Nevidí očima, ty má zašité. Vidí skrz ten kámen na klobouku.<br><br>Nelez mu do světla. Baterka ho láká. Když se plížíš potmě, přehlédne tě.<br><br>Ve skříních se dá schovat, jen tě nesmí vidět, jak do ní lezeš.',
 };
-const PATROL = CH3 ? [[3,5],[9,5],[9,2],[10,8],[18,5],[19,2],[20,7],[28,3],[29,7],[31,5],[3,8]] : CH2
+const PATROL = ATTIC ? [[3,5],[9,5],[9,2],[10,8],[18,5],[19,2],[20,7],[28,3],[29,7],[31,5],[3,8]] : CH2
   ? [[7,7],[20,4],[24,8],[42,7],[10,11],[30,12],[6,17],[22,15],[27,20],[38,18],[12,23],[34,24],[8,28],[23,28],[36,31]]
   : [[4,4],[12,5],[21,3],[28,3],[8,8],[20,9],[28,8],[6,14],[15,14],[23,12],[28,12],[25,21],[15,19]];
 const CREAKY = new Set();        // "c,r" vrzajících prken (kapitola 3)
@@ -346,7 +352,7 @@ const FRIDGE_SPOT = [22, 17];
 const BILL_START = [27, 3];
 
 function floorType(c, r) {
-  if (CH3) return 'plank';
+  if (ATTIC) return 'plank';
   if (CH2) return c <= 13 && r <= 9 ? 'wood' : 'concrete';
   if (c >= 1 && c <= 7 && r >= 1 && r <= 6) return 'tile';
   if (c >= 21 && c <= 25 && r >= 11 && r <= 15) return 'tile';
@@ -629,7 +635,7 @@ if (CH2) Object.assign(MAT, {
 });
 
 // Kapitola 3: půda (prkna, střešní bednění, trámy, plátno)
-if (CH3) {
+if (ATTIC) {
   const boards = (base, dark, vertical) => (g, w, h) => {
     for (let k = 0; k < 4; k++) {
       const v = base + trnd() * 18, a = k * 16;
@@ -714,7 +720,7 @@ function hideWall(c, r) {
     groups[k].forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, 0, r * CELL); im.setMatrixAt(i, tmpM); });
     im.receiveShadow = true; scene.add(im);
   }
-  if (CH3) return;   // půda má místo stropu šikmou střechu (buildAttic)
+  if (ATTIC) return;   // půda má místo stropu šikmou střechu (buildAttic)
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W * CELL, H * CELL), MAT.ceiling);
   ceil.rotation.x = Math.PI / 2; ceil.position.set((W - 1) * CELL / 2, WALL_H, (H - 1) * CELL / 2); scene.add(ceil);
 })();
@@ -828,7 +834,7 @@ let attic = null;                // kapitola 3: { glider, wing, benchFront, wind
     barSpots.forEach(([bx, bz], i) => { tmpM.makeTranslation(bx, 1.1, bz); im.setMatrixAt(i, tmpM); });
     scene.add(im);
   }
-  if (CH3) return buildAttic();
+  if (ATTIC) return buildAttic();
   if (CH2) {
     const g1 = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshLambertMaterial({ map: TEX.graffitiZ, transparent: true }));
     g1.position.set(10 * CELL, 1.7, 10 * CELL + CELL / 2 + .01); scene.add(g1);
@@ -964,7 +970,7 @@ function addLamp(c, r, color = 0xffc070, intensity = 9, dist = 9) {
   lamps.push({ light, bulb, base: intensity, color: new THREE.Color(color), flick: 0, next: 1 + Math.random() * 6 });
 }
 let fireLight = null;
-if (CH3) {
+if (ATTIC) {
   // pár slabých žárovek na vazných trámech, zbytek je tma
   addLamp(8, 5, 0xffb070, 3, 7); addLamp(20, 5, 0xffa060, 3, 7); addLamp(29, 5, 0xffb070, 2.5, 7);
 } else if (CH2) {
@@ -1079,7 +1085,7 @@ function initAudio() {
   const amg = actx.createGain(); amg.gain.value = .5; amo.connect(amg); amg.connect(am.gain);
   co.connect(cf); cf.connect(am); am.connect(chaseGain); co.start(); amo.start();
   const c2 = actx.createOscillator(); c2.type = 'sawtooth'; c2.frequency.value = 466; const c2g = actx.createGain(); c2g.gain.value = .05; c2.connect(c2g); c2g.connect(chaseGain); c2.start();
-  if (CH3) {
+  if (ATTIC) {
     // déšť: šumění venku a dunění kapek do střechy
     rainGain = actx.createGain(); rainGain.gain.value = .05; rainGain.connect(master);
     const rn = noiseSrc(), hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800; rn.connect(hp); hp.connect(rainGain); rn.start();
@@ -1195,6 +1201,11 @@ const SFX = {
   thunder() { sfxNoise(master, { freq: 90, type: 'lowpass', vol: .9, a: .08, dur: 3.2 }); sfxNoise(master, { freq: 300, type: 'lowpass', vol: .3, a: .02, dur: 1.2 }); },
   whoosh() { sfxNoise(master, { freq: 500, q: .7, vol: .5, a: .5, dur: 2.5 }); },
   scratch() { for (let i = 0; i < 3; i++) setTimeout(() => sfxNoise(master, { freq: 3000 + Math.random() * 2000, q: 6, vol: .12, a: .04, dur: .3 }), i * 220); },
+  // kapitola 4: halucinace cvrlikají jako vrabci a vrčí jako draci
+  chirp(v) { [3200, 3800, 3400].forEach((f, i) => sfxTone(master, { freq: f * (.9 + Math.random() * .2), to: f * 1.3, vol: .06 * v, a: .005, dur: .07, delay: i * .09 })); },
+  roar(v) { sfxTone(master, { freq: 120, to: 65, type: 'sawtooth', vol: .16 * v, a: .06, dur: .8 }); sfxNoise(master, { freq: 420, q: 1.5, vol: .18 * v, a: .06, dur: .7 }); },
+  hit() { sfxNoise(master, { freq: 900, q: 1, vol: .5, a: .002, dur: .25 }); sfxTone(master, { freq: 600, to: 120, type: 'square', vol: .2, dur: .45 }); },
+  crackle() { for (let i = 0; i < 9; i++) setTimeout(() => sfxNoise(master, { freq: 2000 + Math.random() * 4000, q: 3, vol: .4, a: .001, dur: .06 }), i * 35); },
 };
 function volAt(pos) { return Math.max(.1, 1 - pos.distanceTo(player.pos) / 20); }
 function whisper(text, lang = 'en-US') {
@@ -2138,7 +2149,7 @@ const player = {
   pos: new THREE.Vector3(), yaw: 0, pitch: 0, stamina: 1, exhausted: false, crouch: false, flash: true,
   inv: {}, bob: 0, stepAcc: 0, eye: 1.6, hidden: null, curse: 0,
 };
-const emptyInv = () => CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
+const emptyInv = () => CH4 ? { lives: 3 } : CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
   ? { klic1: false, klic2: false, lepidlo: false, kost: 0, klic: false }
   : { sumak: false, tatarka: false, limca: 0, cure: false };
 const keys = {};
@@ -2213,7 +2224,7 @@ function leaveHiding() {
 }
 
 function throwLimca() {
-  if (state !== 'play' || player.hidden || player.inv[THROWABLE] <= 0) return;
+  if (CH4 || state !== 'play' || player.hidden || player.inv[THROWABLE] <= 0) return;
   player.inv[THROWABLE]--;
   trackOnce(THROWABLE + '-hod', THROWABLE + '-hod');
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -2490,7 +2501,7 @@ function buildOutside() {
   const g = new THREE.Group();
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), lam({ color: 0x0c140c })); ground.rotation.x = -Math.PI / 2; ground.position.set(150, GROUND_Y, ROOF_ZC); g.add(ground);
   // vila pod půdou, pár oken svítí
-  const hw = W * CELL, hd = H * CELL, cx = (W - 1) * CELL / 2;
+  const hw = W * CELL, hd = H * CELL, cx = (W - 1) * CELL / 2, hills = [], trees = [];
   const house = new THREE.Mesh(box(hw, -GROUND_Y, hd), lam({ color: 0x1c1a18 })); house.position.set(cx, GROUND_Y / 2, ROOF_ZC); g.add(house);
   const winM = new THREE.MeshBasicMaterial({ color: 0xffc060 });
   for (let f = 0; f < 3; f++) for (let k = 0; k < 4; k++) {
@@ -2502,11 +2513,11 @@ function buildOutside() {
   for (let i = 0; i < 9; i++) {
     const hill = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 6), dark);
     hill.scale.set(40 + Math.random() * 50, 7 + Math.random() * 12, 40 + Math.random() * 50);
-    hill.position.set(180 + Math.random() * 320, GROUND_Y - 2, ROOF_ZC + (Math.random() - .5) * 600); g.add(hill);
+    hill.position.set(180 + Math.random() * 320, GROUND_Y - 2, ROOF_ZC + (Math.random() - .5) * 600); g.add(hill); hills.push(hill);
   }
   for (let i = 0; i < 90; i++) {
     const hgt = 3 + Math.random() * 2.5, t = new THREE.Mesh(new THREE.ConeGeometry(1 + Math.random(), hgt, 6), treeM);
-    t.position.set(95 + Math.random() * 260, GROUND_Y + hgt / 2, ROOF_ZC + (Math.random() - .5) * 320); g.add(t);
+    t.position.set(95 + Math.random() * 260, GROUND_Y + hgt / 2, ROOF_ZC + (Math.random() - .5) * 320); g.add(t); trees.push(t);
   }
   // déšť: šikmé čárky kolem kamery
   const N = 800, pos = new Float32Array(N * 6);
@@ -2518,7 +2529,15 @@ function buildOutside() {
   const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x9ab0c8, transparent: true, opacity: .45 }));
   rain.frustumCulled = false; g.add(rain);
   scene.add(g);
-  return { group: g, rain, pos };
+  return { group: g, rain, pos, ground, hills, trees };
+}
+// déšť padá kolem kamery
+function updateRain(out, p, dt) {
+  const a = out.pos;
+  for (let i = 1; i < a.length; i += 3) { a[i] -= 30 * dt; }
+  for (let i = 1; i < a.length; i += 6) if (a[i] < -12) { a[i] += 24; a[i + 3] += 24; }
+  out.rain.geometry.attributes.position.needsUpdate = true;
+  out.rain.position.copy(p);
 }
 function startFlight() {
   const out = attic.outside || (attic.outside = buildOutside());
@@ -2530,9 +2549,9 @@ function startFlight() {
   track('kap3-utek');
   const p = start.clone(), E = -Math.PI / 2;   // yaw k východu, ven z okna
   let yaw0 = player.yaw - E; while (yaw0 > Math.PI) yaw0 -= Math.PI * 2; while (yaw0 < -Math.PI) yaw0 += Math.PI * 2;
-  let head = 0, vy = 0, jumped = false, bolt = 0, struck = false;
+  let head = 0, vy = 0, jumped = false;
   playCutscene({
-    name: 'let', dur: 13.5,
+    name: 'let', dur: 10.5,
     update(t, dt) {
       let pitch = 0, roll = 0, yaw = E;
       if (t < 1.2) {
@@ -2557,22 +2576,12 @@ function startFlight() {
         yaw = E + head; roll = turn * .55 + Math.sin(t * 1.3) * .04;
         pitch = -.7 * Math.max(0, 1 - (t - 2.4) / 1.2) + Math.sin(t * .9) * .03;
         attic.wing.scale.setScalar(1);
-        if (!struck && t > 10.6) { struck = true; bolt = 1; setTimeout(() => SFX.thunder(), 700); }
       }
-      bolt = Math.max(0, bolt - dt * 1.6);
-      const f = bolt * (Math.random() > .3 ? 1 : .4);
-      scene.background.copy(SKY).lerp(new THREE.Color(0x8090b0), f); scene.fog.color.copy(scene.background);
-      hemi.intensity = HEMI_INT + f * 7;
       camera.position.copy(p); camera.rotation.set(pitch, yaw, roll);
       camera.fov = 72 + clamp01((t - 1.2) / 1.5) * 10; camera.updateProjectionMatrix();
       animateBilly(dt);
-      // déšť padá kolem kamery
-      const a = out.pos;
-      for (let i = 1; i < a.length; i += 3) { a[i] -= 30 * dt; }
-      for (let i = 1; i < a.length; i += 6) if (a[i] < -12) { a[i] += 24; a[i + 3] += 24; }
-      out.rain.geometry.attributes.position.needsUpdate = true;
-      out.rain.position.copy(p);
-      setFade((t - 12.3) / 1.1);
+      updateRain(out, p, dt);
+      setFade((t - 9.3) / 1.1);
     },
     end() {
       setFade(0); out.group.visible = false; attic.wing.visible = false; attic.sky.visible = true;
@@ -2583,6 +2592,302 @@ function startFlight() {
       state = 'winScreen'; document.exitPointerLock?.(); showScreen('win');
     },
   });
+}
+
+
+// ===================================================================
+// KAPITOLA 4: LET NA ROGALU MEZI HALUCINACEMI
+// Rogalo letí samo na východ (+x), hráč uhýbá doleva/doprava (z) a nahoru/dolů (y).
+// ===================================================================
+const FLY_T = 90;                                        // za kolik sekund uhodí blesk
+const FLY_ZC = ROOF_ZC, FLY_SIDE = 14, FLY_LOW = GROUND_Y + 8, FLY_HIGH = 12;
+const FLY_SKY = new THREE.Color(0x0b1018);
+const fly = { t: 0, x: 0, y: 0, z: 0, vy: 0, vz: 0, mx: 0, my: 0, hitT: 0, dizzy: 0, trip: 0, spawnT: 2, boltT: 5, bolt: 0, birds: [], over: false };
+
+// halucinace: vrabec s dračími křídly a dračím ocasem, hlavou k -z
+const BIRD_GEO = (() => {
+  const tris = pts => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.computeVertexNormals(); return g; };
+  // blána křídla: vnitřní díl od ramene k lokti, vnější se třemi prsty a vykrojeným okrajem
+  const O = [0, 0, -.1], F1 = [1.3, 0, -.05], F2 = [1.1, 0, .5], F3 = [.6, 0, .8], M12 = [.9, 0, .17], M23 = [.64, 0, .49];
+  return {
+    body: new THREE.SphereGeometry(.45, 8, 6), head: new THREE.SphereGeometry(.3, 8, 6), eye: new THREE.SphereGeometry(.055, 4, 3),
+    beak: new THREE.ConeGeometry(.09, .26, 5).rotateX(-Math.PI / 2),
+    inner: tris([[0, 0, -.15], [1, 0, -.1], [1, 0, .55], [0, 0, -.15], [1, 0, .55], [0, 0, .45]]),
+    outer: tris([O, F1, M12, O, M12, F2, O, F2, M23, O, M23, F3, O, F3, [0, 0, .55]]),
+    fingers: [F1, F2, F3].map(([x, , z]) => box(.04, .04, Math.hypot(x, z + .1)).translate(0, 0, -Math.hypot(x, z + .1) / 2).rotateY(Math.atan2(-x, -(z + .1)))),
+    tail: [...Array(6)].map((_, i) => box(.2 - i * .025, .16 - i * .02, .3).translate(0, 0, .15)),
+    tip: tris([[0, 0, 0], [-.2, 0, .18], [0, 0, .42], [0, 0, 0], [0, 0, .42], [.2, 0, .18]]),
+  };
+})();
+const BONE_MAT = lam({ color: 0x1a1214 }), EYE_MAT = new THREE.MeshBasicMaterial({ color: 0x000000 }), BEAK_MAT = lam({ color: 0xd8a030, emissive: 0x302000 });
+function makeHallucination() {
+  const g = new THREE.Group();
+  const body = lam({ color: 0xffffff }), belly = lam({ color: 0xffffff }), wingM = lam({ color: 0xffffff, side: THREE.DoubleSide });
+  const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
+  add(BIRD_GEO.body, body, 0, 0, 0).scale.set(1, .85, 1.25);
+  add(BIRD_GEO.body, belly, 0, -.12, -.12).scale.set(.75, .6, .9);
+  add(BIRD_GEO.head, body, 0, .3, -.55);
+  add(BIRD_GEO.beak, BEAK_MAT, 0, .25, -.88);
+  for (const sx of [-1, 1]) add(BIRD_GEO.eye, EYE_MAT, sx * .2, .38, -.75);
+  const wings = [];
+  for (const sx of [-1, 1]) {
+    const shoulder = new THREE.Group(); shoulder.position.set(sx * .3, .15, -.05); shoulder.scale.x = sx; g.add(shoulder);
+    add(BIRD_GEO.inner, wingM, 0, 0, 0, shoulder);
+    add(box(1, .05, .05), BONE_MAT, .5, 0, -.12, shoulder);
+    const elbow = new THREE.Group(); elbow.position.x = 1; shoulder.add(elbow);
+    add(BIRD_GEO.outer, wingM, 0, 0, 0, elbow);
+    for (const f of BIRD_GEO.fingers) add(f, BONE_MAT, 0, 0, -.1, elbow);
+    wings.push({ shoulder, elbow, sx });
+  }
+  // ocas: řetěz článků, každý je dítětem předchozího
+  const tail = []; let parent = g, z = .45;
+  for (const geo of BIRD_GEO.tail) { const seg = new THREE.Group(); seg.position.set(0, parent === g ? .05 : 0, z); parent.add(seg); add(geo, body, 0, 0, 0, seg); tail.push(seg); parent = seg; z = .28; }
+  add(BIRD_GEO.tip, wingM, 0, 0, .28, parent);
+  g.visible = false; scene.add(g);
+  return { g, mats: [body, belly, wingM], wings, tail, base: new THREE.Color(), active: false, x0: 0, y0: 0, z0: 0, vy: 0, vz: 0, t: 0, speed: 0, kind: '', size: 1, flickT: 0, flickOn: 0, phase: 0, heard: false };
+}
+function birdColor(b, c) {
+  b.mats[0].color.copy(c); b.mats[0].emissive.copy(c).multiplyScalar(.45);
+  b.mats[1].color.copy(c).lerp(WHITE, .5); b.mats[1].emissive.copy(b.mats[1].color).multiplyScalar(.35);
+  b.mats[2].color.copy(c).multiplyScalar(.6); b.mats[2].emissive.copy(c).multiplyScalar(.3);
+}
+const WHITE = new THREE.Color(0xffffff), tmpC = new THREE.Color();
+function spawnBird(kind, y, z, speed, size = 1) {
+  let b = fly.birds.find(b => !b.active);
+  if (!b) { if (fly.birds.length >= 32) return null; b = makeHallucination(); fly.birds.push(b); }
+  Object.assign(b, { active: true, kind, x0: fly.x + 115, y0: y, z0: z, t: 0, speed, size, vy: 0, vz: 0, flickT: .2 + Math.random() * .6, flickOn: 0, phase: Math.random() * 6, heard: false, turn: (Math.random() < .5 ? -1 : 1) * (.45 + Math.random() * .5) });
+  b.base.setHSL(Math.random(), .85, .55); birdColor(b, b.base);
+  b.g.scale.setScalar(size); b.g.position.set(b.x0, y, z); b.g.visible = true;
+  if (kind === 'dive') {
+    // střemhlav: míří tam, kde je hráč teď, a dorazí tam, až ho mine
+    const T = 115 / (speed + flySpeed());
+    b.vy = (fly.y - y) / T; b.vz = (fly.z - z) / T;
+  }
+  return b;
+}
+const flySpeed = () => 16 + 8 * clamp01(fly.t / FLY_T);
+const randZ = () => FLY_ZC + (Math.random() * 2 - 1) * FLY_SIDE;
+const randY = () => FLY_LOW + Math.random() * (FLY_HIGH - FLY_LOW);
+function spawnWave(k) {
+  const speed = 6 + 8 * k, r = Math.random();
+  // polovina míří k hráči, ať se musí uhýbat
+  const nearY = () => Math.max(FLY_LOW, Math.min(FLY_HIGH, fly.y + (Math.random() - .5) * 6));
+  const nearZ = () => Math.max(FLY_ZC - FLY_SIDE, Math.min(FLY_ZC + FLY_SIDE, fly.z + (Math.random() - .5) * 8));
+  if (k > .3 && r < .2 * k) {
+    // hejno: řada napříč s jednou mezerou
+    const across = Math.random() < .5, n = 5, gap = (Math.random() * n) | 0;
+    for (let i = 0; i < n; i++) if (i !== gap) {
+      const u = (i + .5) / n * 2 - 1;
+      if (across) spawnBird('straight', nearY(), FLY_ZC + u * FLY_SIDE, speed, 1.2);
+      else spawnBird('straight', (FLY_LOW + FLY_HIGH) / 2 + u * (FLY_HIGH - FLY_LOW) / 2, nearZ(), speed, 1.2);
+    }
+    return;
+  }
+  const kinds = ['straight', 'straight', 'weaveY', 'weaveZ'];
+  if (k > .2) kinds.push('dive', 'weaveY');
+  if (k > .5) kinds.push('dive', 'weaveZ');
+  const kind = kinds[(Math.random() * kinds.length) | 0], aim = Math.random() < .55;
+  spawnBird(kind, aim ? nearY() : randY(), aim ? nearZ() : randZ(), speed, .9 + Math.random() * .9);
+}
+function updateBirds(dt, demo) {
+  let nearest = 99;
+  const fs = flySpeed();
+  for (const b of fly.birds) {
+    if (!b.active) continue;
+    b.t += dt;
+    const p = b.g.position;
+    p.x -= b.speed * dt;
+    if (b.kind === 'weaveY') p.y = b.y0 + Math.sin(b.t * 1.6 + b.phase) * 3;
+    else if (b.kind === 'weaveZ') p.z = b.z0 + Math.sin(b.t * 1.3 + b.phase) * 5;
+    else if (b.kind === 'dive' || b.kind === 'flee') { p.y += b.vy * dt; p.z += b.vz * dt; }
+    // natočení napůl bokem (ať jsou vidět křídla a ocas), mávání křídel, vlnění ocasu
+    b.g.rotation.set(-b.vy * .04, Math.PI / 2 + b.turn + (b.kind === 'weaveZ' ? Math.cos(b.t * 1.3 + b.phase) * .4 : 0), Math.sin(b.t * 2 + b.phase) * .2);
+    const fl = Math.sin(time * 9 + b.phase);
+    for (const w of b.wings) { w.shoulder.rotation.z = w.sx * (.35 + fl * .85); w.shoulder.rotation.x = -.25; w.elbow.rotation.z = .2 + Math.sin(time * 9 + b.phase - .8) * .55; }
+    b.tail.forEach((seg, i) => { seg.rotation.y = Math.sin(time * 4 + b.phase - i * .7) * .32; seg.rotation.x = Math.sin(time * 9 + b.phase - i * .5) * .08; });
+    // přeblikávání náhodnými barvami
+    b.flickT -= dt;
+    if (b.flickOn > 0) { b.flickOn -= dt; if (b.flickOn <= 0) birdColor(b, b.base); }
+    if (b.flickT <= 0) { b.flickT = .15 + Math.random() * .65; b.flickOn = .05 + Math.random() * .15; birdColor(b, tmpC.setHSL(Math.random(), 1, .5 + Math.random() * .3)); }
+    const d = Math.hypot(p.x - fly.x, p.y - fly.y, p.z - fly.z);
+    if (p.x > fly.x - 1) nearest = Math.min(nearest, d);
+    if (!b.heard && d < 18 && actx) { b.heard = true; const v = 1 - d / 18; SFX.chirp(.4 + v); if (Math.random() < .4) SFX.roar(.5 + v); }
+    if (!demo && state === 'play' && d < .55 * b.size + .5 && fly.hitT <= 0 && !godMode) birdHit(b);
+    if (p.x < fly.x - 15 || p.x > fly.x + 200) { b.active = false; b.g.visible = false; }
+  }
+  fly.nearest = nearest;
+}
+function birdHit(b) {
+  b.active = false; b.g.visible = false;
+  player.inv.lives--;
+  fly.hitT = 1.6; fly.dizzy = 1.8; fly.trip = 1;
+  SFX.hit(); SFX.chirp(1.2);
+  if (player.inv.lives <= 0) { track('kap4-pad'); return startCrash(); }
+  showMsg(player.inv.lives === 1 ? 'Poslední život! Uhýbej!' : 'Halucinace tě trefila! Točí se ti hlava…', 2);
+}
+// barevné probliknutí přes celou obrazovku
+function setTrip(v) {
+  const el = $('trip');
+  el.style.opacity = String(clamp01(v));
+  if (v > 0) el.style.background = `hsl(${(Math.random() * 360) | 0},100%,50%)`;
+}
+function flyCamera(roll = 0, pitch = 0, extraFov = 0) {
+  camera.position.set(fly.x, fly.y, fly.z);
+  camera.rotation.set(pitch, -Math.PI / 2, roll);
+  camera.fov = 80 + extraFov; camera.updateProjectionMatrix();
+}
+// blesky v dálce a recyklace krajiny před rogalem
+function updateSky(dt) {
+  const out = attic.outside;
+  fly.boltT -= dt;
+  if (fly.boltT <= 0) { fly.boltT = 4 + Math.random() * 8; fly.bolt = .7; setTimeout(() => SFX.thunder(), 600 + Math.random() * 1500); }
+  fly.bolt = Math.max(0, fly.bolt - dt * 2);
+  const f = fly.bolt * (Math.random() > .3 ? 1 : .4);
+  scene.background.copy(FLY_SKY).lerp(tmpC.setHex(0x8090b0), f); scene.fog.color.copy(scene.background);
+  hemi.intensity = HEMI_INT + f * 6;
+  out.ground.position.x = fly.x;
+  for (const h of out.hills) if (h.position.x < fly.x - 60) h.position.x += 380;
+  for (const t of out.trees) if (t.position.x < fly.x - 30) t.position.x += 290;
+  updateRain(out, camera.position, dt);
+}
+// demo: průlet na titulní obrazovce bez hráče a bez srážek
+function updateFlight(dt, demo = false) {
+  if (!demo) fly.t += dt;
+  const k = clamp01(fly.t / FLY_T);
+  fly.x += flySpeed() * dt;
+  let ax = 0, ay = 0;
+  if (demo) { ay = Math.sin(time * .4) * .4; ax = Math.sin(time * .27) * .5; }
+  else {
+    ax = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    ay = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+  }
+  // po zásahu se točí hlava: ovládání slábne a rogalo se kymácí
+  const dz = clamp01(fly.dizzy / 1.8), ctl = 1 - dz * .55;
+  const tvz = (ax * 11 + fly.mx) * ctl + Math.sin(time * 5) * 6 * dz, tvy = (ay * 9 + fly.my) * ctl + Math.cos(time * 4) * 4 * dz;
+  fly.mx *= Math.exp(-dt * 6); fly.my *= Math.exp(-dt * 6);
+  fly.vz += (tvz - fly.vz) * Math.min(1, dt * 4); fly.vy += (tvy - fly.vy) * Math.min(1, dt * 4);
+  fly.z += fly.vz * dt; fly.y += fly.vy * dt;
+  if (fly.z < FLY_ZC - FLY_SIDE || fly.z > FLY_ZC + FLY_SIDE) { fly.z = Math.max(FLY_ZC - FLY_SIDE, Math.min(FLY_ZC + FLY_SIDE, fly.z)); fly.vz = 0; }
+  if (fly.y < FLY_LOW || fly.y > FLY_HIGH) { fly.y = Math.max(FLY_LOW, Math.min(FLY_HIGH, fly.y)); fly.vy = 0; }
+  fly.hitT = Math.max(0, fly.hitT - dt); fly.dizzy = Math.max(0, fly.dizzy - dt);
+  fly.trip = Math.max(0, fly.trip - dt * 1.3);
+  setTrip(fly.trip * (Math.random() > .4 ? .7 : .25));
+  // halucinace přibývají a zrychlují; chvíli před bleskem přestanou
+  fly.spawnT -= dt;
+  if (fly.spawnT <= 0 && (demo || fly.t < FLY_T - 4)) { spawnWave(demo ? .1 : k); fly.spawnT = demo ? 2.2 : 1.6 - 1.15 * k; }
+  updateBirds(dt, demo);
+  updateSky(dt);
+  attic.wing.visible = fly.hitT <= 0 || Math.sin(time * 30) > 0;
+  attic.wing.rotation.z = Math.sin(time * 1.3) * .03;
+  flyCamera(-fly.vz * .035 + Math.sin(time * 7) * .15 * dz, fly.vy * .02, Math.sin(time * 3) * 8 * dz);
+  if (!demo && fly.t >= FLY_T && !fly.over) startLightning();
+}
+function newRunCh4() {
+  const out = attic.outside || (attic.outside = buildOutside());
+  bill.root.visible = false;   // Bill zůstal ve vile
+  out.group.visible = true; attic.sky.visible = false;
+  scene.background = FLY_SKY.clone(); scene.fog.color.copy(FLY_SKY); scene.fog.density = .008;
+  camera.far = 700;
+  flashlight.visible = false;
+  Object.assign(fly, { t: 0, x: attic.windowPos.x + 25, y: 4, z: FLY_ZC, vy: 0, vz: 0, mx: 0, my: 0, hitT: 0, dizzy: 0, trip: 0, spawnT: 2, boltT: 5, bolt: 0, over: false, nearest: 99 });
+  for (const b of fly.birds) { b.active = false; b.g.visible = false; }
+  if (fly.boltMesh) fly.boltMesh.visible = false;
+  attic.wing.visible = true; attic.wing.position.set(0, .55, -.35); attic.wing.rotation.set(0, 0, 0); attic.wing.scale.setScalar(1);
+  setTrip(0); setFade(0);
+  $('stamina').style.display = 'none';
+  if (rainGain) rainGain.gain.setTargetAtTime(.16, actx.currentTime, .4);
+  flyCamera();
+}
+// klikatý blesk z mraků do rogala
+function makeBolt(from, to) {
+  const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0xf4f6ff, fog: false });
+  const seg = (a, b, w) => { const m = new THREE.Mesh(box(w, w, a.distanceTo(b)), mat); m.position.copy(a).lerp(b, .5); m.lookAt(b); g.add(m); };
+  const zigzag = (a, b, n, w, jitter) => {
+    let prev = a.clone();
+    for (let i = 1; i <= n; i++) {
+      const p = a.clone().lerp(b, i / n);
+      if (i < n) p.add(new THREE.Vector3((Math.random() - .5) * jitter, 0, (Math.random() - .5) * jitter));
+      seg(prev, p, w);
+      if (w > .2 && i < n - 1 && Math.random() < .35) zigzag(p, p.clone().add(new THREE.Vector3((Math.random() - .5) * 14, -8 - Math.random() * 8, (Math.random() - .5) * 14)), 4, w * .45, 3);
+      prev = p;
+    }
+  };
+  zigzag(from, to, 14, .45, 6);
+  scene.add(g);
+  return g;
+}
+function startLightning() {
+  if (fly.over) return;
+  fly.over = true;
+  for (const b of fly.birds) if (b.active) { b.kind = 'flee'; b.vy = 6 + Math.random() * 6; b.vz = (Math.random() - .5) * 20; }
+  let vy = 0, spin = 0, struck = false;
+  const wing = attic.wing;
+  playCutscene({
+    name: 'blesk', dur: 6.5,
+    update(t, dt) {
+      fly.x += flySpeed() * dt * Math.max(.2, 1 - t / 3);
+      updateBirds(dt, true);
+      updateSky(dt);
+      if (!struck && t > .35) {
+        struck = true;
+        if (fly.boltMesh) scene.remove(fly.boltMesh);
+        fly.boltMesh = makeBolt(new THREE.Vector3(fly.x + 22, fly.y + 30, fly.z - 6), new THREE.Vector3(fly.x + 5, fly.y - .6, fly.z));
+        SFX.crackle(); SFX.thunder(); SFX.hit();
+      }
+      if (fly.boltMesh) fly.boltMesh.visible = struck && t < 1.3 && Math.random() > .2;
+      const fall = struck && t > .9;
+      if (struck) {
+        // bílý záblesk, pak barevné mžitky
+        const el = $('trip');
+        if (t < 1.3) { el.style.background = '#fff'; el.style.opacity = String(Math.random() > .5 ? .85 : .1); }
+        else setTrip(Math.max(0, 2 - t) * .6);
+        // rogalo shoří a odletí
+        const ts = t - .35;
+        wing.position.y = .55 + ts * 4; wing.position.z = -.35 + ts * 4; wing.rotation.z += dt * 6; wing.rotation.x += dt * 3;
+      }
+      if (fall) {
+        // bez rogala padáš a točíš se
+        vy -= 9 * dt; spin += dt * Math.min(3, t);
+        fly.y = Math.max(GROUND_Y + 2, fly.y + vy * dt);
+        scene.fog.density = .008 + clamp01((t - 1.5) / 3) * .05;
+      }
+      flyCamera(spin, fall ? -Math.min(1.2, (t - .9) * .6) : 0, fall ? Math.min(25, (t - .9) * 6) : 0);
+      camera.position.x += (Math.random() - .5) * (t < 1.5 ? .3 : 0); camera.position.y += (Math.random() - .5) * (t < 1.5 ? .3 : 0);
+      setFade((t - 4.6) / 1.6);
+    },
+    end() {
+      if (fly.boltMesh) fly.boltMesh.visible = false;
+      setTrip(0); wing.visible = false;
+      track('kap4-blesk');
+      state = 'winScreen'; document.exitPointerLock?.(); hud(false); showScreen('win');
+    },
+  });
+  flashlight.visible = false;
+}
+// tři zásahy: rogalo se zřítí
+function startCrash() {
+  fly.over = true;
+  let vy = 0;
+  playCutscene({
+    name: 'pad', dur: 3.4,
+    update(t, dt) {
+      fly.x += flySpeed() * dt * Math.max(.3, 1 - t / 2);
+      updateBirds(dt, true); updateSky(dt);
+      vy -= 10 * dt; fly.y = Math.max(GROUND_Y + 1.5, fly.y + vy * dt);
+      attic.wing.rotation.z = Math.sin(t * 8) * .6;
+      setTrip((Math.random() > .5 ? .7 : .3) * (1 - t / 3.4));
+      flyCamera(t * t * 1.4, -Math.min(1, t * .5), t * 6);
+      setFade((t - 2.4) / .9);
+    },
+    end() {
+      setTrip(0);
+      state = 'lose'; document.exitPointerLock?.(); hud(false);
+      $('loseTitle').textContent = 'Spadl jsi';
+      $('loseText').textContent = 'Halucinace ti zamotaly hlavu a rogalo se zřítilo do lesa.';
+      showScreen('lose');
+    },
+  });
+  flashlight.visible = false;
 }
 
 // ===================================================================
@@ -2670,7 +2975,7 @@ function setPrompt(t) { if (t !== lastPrompt) { $('prompt').textContent = t; las
 function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
 function hud(on) { $('hud').classList.toggle('show', on); }
 // sloty inventáře: [klíč, popisek, má?]
-const SLOTS = CH3 ? [
+const SLOTS = CH4 ? [1, 2, 3].map(n => ['zivot' + n, '♥', i => i.lives >= n]) : CH3 ? [
   ['drevo', 'DŘEVO'], ['platno', 'PLÁTNO'], ['drzadlo', 'DRŽADLO'],
   ['plechovka', i => `PLECHOVKY ×${i.plechovka}`, i => i.plechovka > 0], ['rogalo', 'ROGALO'],
 ] : CH2 ? [
@@ -2679,9 +2984,10 @@ const SLOTS = CH3 ? [
 ] : [
   ['sumak', 'ŠUMÁK'], ['limca', i => `LIMČA ×${i.limca}`, i => i.limca > 0], ['tatarka', 'TATARKA'], ['cure', 'LÉK'],
 ];
-$('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot" id="slot-${k}"></div>`).join('');
+$('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot${CH4 ? ' heart' : ''}" id="slot-${k}"></div>`).join('');
 function objective() {
   const i = player.inv;
+  if (CH4) return fly.t < FLY_T ? `Uhýbej halucinacím! Bouřka za ${Math.ceil(FLY_T - fly.t)} s.` : 'Blesk!';
   if (CH3) {
     if (i.rogalo) return 'Vyskoč kulatým oknem na druhém konci půdy.';
     if (bench3.stage === 'done') return 'Vezmi rogalo z pracovního stolu.';
@@ -2719,7 +3025,11 @@ function updateHUD(dt) {
   $('staminaFill').style.width = (player.stamina * 100).toFixed(0) + '%';
   $('staminaFill').style.background = player.exhausted ? '#7a3020' : '#b8ad90';
   const ef = $('eyeFill'), et = $('eyeText');
-  if (CH3) {
+  if (CH4) {
+    const near = clamp01(1 - (fly.nearest - 4) / 30);
+    et.textContent = near > .6 ? '🐉 HALUCINACE!' : '🐉';
+    ef.style.width = (near * 100).toFixed(0) + '%'; ef.style.background = near > .6 ? '#d01010' : '#d8b040';
+  } else if (CH3) {
     if (player.hidden) { et.textContent = 'SKRYTÝ'; ef.style.width = '0%'; }
     else if (billy.state === 'chase') { et.textContent = '👂 BILLY TĚ SLYŠÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
     else if (billy.state === 'listen' || billy.state === 'investigate') { et.textContent = '👂 Billy něco zaslechla'; ef.style.width = '50%'; ef.style.background = '#d8b040'; }
@@ -2740,7 +3050,8 @@ function updateHUD(dt) {
   else if (bill.state === 'chase') { et.textContent = '👁 BILL TĚ VIDÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
   else if (bill.state === 'limca') { et.textContent = '👁 Bill pije limču'; ef.style.width = '0%'; }
   else { et.textContent = '👁'; ef.style.width = (bill.awareness * 100).toFixed(0) + '%'; ef.style.background = '#d8b040'; }
-  if (DEBUG && CH3) $('debug').textContent = `billy: ${billy.state}\nstůl: ${bench3.stage}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  if (DEBUG && CH4) $('debug').textContent = `let: ${fly.t.toFixed(1)} / ${FLY_T} s\nživoty: ${player.inv.lives}\nhalucinace: ${fly.birds.filter(b => b.active).length} / ${fly.birds.length}\ngod: ${godMode}`;
+  else if (DEBUG && CH3) $('debug').textContent = `billy: ${billy.state}\nstůl: ${bench3.stage}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG && CH2) $('debug').textContent = `zrzek: ${zrzek.state}\npes: ${dog.state}\nkletba: ${player.curse.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG) $('debug').textContent = `stav: ${bill.state} ${bill.phase || ''}\nawareness: ${bill.awareness.toFixed(2)}\nvidí: ${bill.seeing.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
 }
@@ -2786,7 +3097,8 @@ function updateAtmosphere(dt) {
   updateListener();
   // nejbližší hrozba: Bill, nebo ve sklepě Zrzek a vypuštěný pes
   let d, chase;
-  if (CH3) {
+  if (CH4) { d = fly.nearest ?? 99; chase = false; }
+  else if (CH3) {
     d = Math.hypot(player.pos.x - billy.pos.x, player.pos.z - billy.pos.z);
     chase = billy.state === 'chase' && playing;
   } else if (CH2) {
@@ -2874,7 +3186,8 @@ addEventListener('resize', () => { if (mapOpen) buildMapBase(); });
 function newRun() {
   for (const it of [...items]) removeItem(it);
   const spots = [...ITEM_SPOTS].sort(() => Math.random() - .5);
-  if (CH3) {
+  if (CH4) { /* v letu se nic nesbírá */ }
+  else if (CH3) {
     ['drevo', 'platno', 'drzadlo', 'plechovka', 'plechovka', 'plechovka', 'plechovka'].forEach((t, i) => spawnItem(t, ...spots[i]));
     newRunCh3();
   } else if (CH2) {
@@ -2898,6 +3211,7 @@ function newRun() {
   camera.fov = 72; camera.updateProjectionMatrix();
   $('flash').style.opacity = '0'; $('hideOverlay').style.display = 'none';
   msgTimer = 0; $('msg').style.opacity = '0';
+  if (CH4) newRunCh4();
 }
 function newRunCh3() {
   bill.root.visible = false;   // Bill zůstal dole
@@ -2975,8 +3289,26 @@ if (CH3) {
   $('intro').querySelector('.blink').textContent = 'KLIKNI A VYLEZ NA PŮDU';
   $('winTitle').textContent = 'Uletěl jsi';
   $('winText').innerHTML = 'Rogalo se opřelo do větru a vila zůstala za tebou. V kulatém okně stála Billy a naslouchala dešti.<br>' +
-    'Kapky bubnují do plátna. Kam tě vítr donese?<br><br><b style="color:#e6c46a">Pokračování příště…</b>';
-  $('winNext').textContent = 'KLIKNI A ZAHRAJ SI PŮDU ZNOVU';
+    'Kapky bubnují do plátna. Kam tě vítr donese?';
+  $('winNext').textContent = 'KLIKNI A LEŤ DÁL';
+}
+if (CH4) {
+  document.title = 'Mrtvolný Bill: Kapitola 4';
+  titleChapter('Halucinace', '#ff70d0');
+  $('title').querySelector('.sub').innerHTML = 'Uletěl jsi z vily. Jenže venku bouří a ve tmě se něco hýbe.';
+  $('title').querySelector('.controls').innerHTML =
+    '<b>WASD</b> / <b>šipky</b> / <b>myš</b> uhýbání doleva, doprava, nahoru a dolů<br>' +
+    'Rogalo letí samo · <b>Esc</b> pauza<br>Hraj se sluchátky.';
+  $('intro').querySelector('.story').innerHTML =
+    'Letíš na rogalu z Billovy vily nocí a deštěm. Kletba Zrzka čaroděje ti ale ještě sedí v hlavě a začínáš vidět <em>halucinace</em>.<br><br>' +
+    'Vypadají jako <em>vrabci</em>, jenže mají <em>dračí křídla</em> a <em>dračí ocas</em>. Mají barvu a přeblikávají všemi možnými barvami.<br><br>' +
+    'Rogalo letí samo. Ty <em>uhýbej</em>: <em>WASD</em>, <em>šipky</em> nebo <em>myš</em>, doleva, doprava, nahoru a dolů.<br><br>' +
+    'Máš <em>3 životy</em>. Každý zásah ti zamotá hlavu. A vydrž, bouřka je čím dál blíž…';
+  $('intro').querySelector('.blink').textContent = 'KLIKNI A LEŤ';
+  $('winTitle').textContent = 'Uhodil do tebe blesk';
+  $('winText').innerHTML = 'Obloha se rozsvítila, rogalo shořelo a ty padáš tmou. Halucinace se rozprchly.<br>' +
+    'Kam jsi spadl? Kdo ví…<br><br><b style="color:#e6c46a">To se dozvíš v 5. levelu.</b>';
+  $('winNext').textContent = 'KLIKNI A LEŤ ZNOVU';
 }
 // výběr z odemčených kapitol
 for (let n = 1; n <= CHAPTERS; n++) {
@@ -2993,10 +3325,10 @@ $('title').addEventListener('click', () => {
   showScreen('intro'); state = 'intro';
 });
 $('intro').addEventListener('click', () => {
-  const ev = byCh('hra-start', 'kap2-start', 'kap3-start');
+  const ev = byCh('hra-start', 'kap2-start', 'kap3-start', 'kap4-start');
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
-  showMsg(byCh('Najdi šumák, limču a tatarku.', 'Najdi dvě půlky klíče, lepidlo a kosti.', 'Potichu. Najdi dřevo, plátno a držadlo.'), 3);
+  showMsg(byCh('Najdi šumák, limču a tatarku.', 'Najdi dvě půlky klíče, lepidlo a kosti.', 'Potichu. Najdi dřevo, plátno a držadlo.', 'Uhýbej halucinacím!'), 3);
 });
 $('pause').addEventListener('click', () => lock());
 $('note').addEventListener('click', () => { if (state === 'note') closeNote(); });
@@ -3013,7 +3345,7 @@ $('win').addEventListener('click', () => {
   setTimeout(() => { location.href = chapterUrl(next); }, 300);   // ať stihne odejít měření
 });
 function restart() {
-  const ev = byCh('nova-hra', 'kap2-nova-hra', 'kap3-nova-hra');
+  const ev = byCh('nova-hra', 'kap2-nova-hra', 'kap3-nova-hra', 'kap4-nova-hra');
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
 }
@@ -3026,6 +3358,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 document.addEventListener('mousemove', e => {
   if (document.pointerLockElement !== canvas || (state !== 'play' && state !== 'note')) return;
+  if (CH4) { fly.mx = Math.max(-14, Math.min(14, fly.mx + e.movementX * .06)); fly.my = Math.max(-12, Math.min(12, fly.my - e.movementY * .06)); return; }
   player.yaw -= e.movementX * .0022;
   player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * .0022));
 });
@@ -3040,7 +3373,7 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyG') throwLimca();
-  if (e.code === 'KeyF' && state === 'play' && !player.hidden) { player.flash = !player.flash; flashlight.visible = player.flash; sfxNoise(master, { freq: 2000, q: 4, vol: .1, dur: .05 }); }
+  if (e.code === 'KeyF' && state === 'play' && !player.hidden && !CH4) { player.flash = !player.flash; flashlight.visible = player.flash; sfxNoise(master, { freq: 2000, q: 4, vol: .1, dur: .05 }); }
   if (e.code === 'Space' && !e.repeat) skipCutscene();
   if (CH2 && e.code === 'Space' && !e.repeat) resistCurse();
   if (CH2 && e.code === 'KeyM' && state === 'play') toggleMap();
@@ -3049,11 +3382,13 @@ addEventListener('keydown', e => {
   if (DEBUG && e.code === 'KeyP') godMode = !godMode;
   if (DEBUG && e.code === 'KeyK' && state === 'play') debugFinish();
   if (DEBUG && e.code === 'KeyO') {
-    if (CH3) Object.assign(player.inv, { drevo: true, platno: true, drzadlo: true, plechovka: player.inv.plechovka + 3 });
+    if (CH4) player.inv.lives = 3;
+    else if (CH3) Object.assign(player.inv, { drevo: true, platno: true, drzadlo: true, plechovka: player.inv.plechovka + 3 });
     else if (CH2) Object.assign(player.inv, { klic1: true, klic2: true, lepidlo: true, kost: player.inv.kost + 3 });
     else Object.assign(player.inv, { sumak: true, tatarka: true, limca: player.inv.limca + 3 });
   }
-  if (DEBUG && e.code === 'KeyI') {
+  if (DEBUG && e.code === 'KeyI' && CH4) fly.t = Math.max(fly.t, FLY_T - 10);
+  else if (DEBUG && e.code === 'KeyI') {
     if (CH3) { const far = player.pos.x < W * CELL / 2; player.pos.set(far ? attic.windowPos.x - 2.5 : attic.benchFront.x, 0, far ? ROOF_ZC : attic.benchFront.z); }
     else if (CH2) player.pos.set(kennelDoor.c * CELL, 0, (kennelDoor.r + 1) * CELL); else player.pos.set(bill.pos.x + 3, 0, bill.pos.z);
     collideCircle(player.pos, .3);
@@ -3064,7 +3399,7 @@ addEventListener('keydown', e => {
 // DEBUG MENU (?debug): přehrání kapitol, cutscén a předělových obrazovek
 // Scéna z jiné kapitoly se otevře přes ?kapitola=N&debug&scena=… a spustí se prvním klikem.
 // ===================================================================
-const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let'), vyhra: 'výhra', prohra: 'prohra' };
+const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let', 'cutscéna: blesk'), vyhra: 'výhra', prohra: 'prohra' };
 const DEBUG_ONLY_CH = { vyleceni: 1 };   // scény, které má jen jedna kapitola
 function debugScene(name) {
   if (cut) return;   // cutscénu nejdřív nech doběhnout nebo ji přeskoč
@@ -3081,14 +3416,15 @@ function debugScene(name) {
   else if (name === 'cutscena') { if (CHAPTER === 1) { giveCure(); startDoorScene(); } else debugFinish(); }
   else if (name === 'vyhra') { if (CHAPTER === 1) giveCure(); state = 'winScreen'; hud(false); showScreen('win'); }
   else if (name === 'prohra') {
-    if (CH3) caught('Nahmatala tě ve tmě. Příště tišeji.', billy, 'Billy tě dostala');
+    if (CH4) { lock(); startCrash(); }
+    else if (CH3) caught('Nahmatala tě ve tmě. Příště tišeji.', billy, 'Billy tě dostala');
     else if (CH2) caught('Kletba tě přemohla. Teď budeš Zrzkovi navždy nosit limču.', zrzek, 'Stal ses Zrzkovým otrokem');
     else caught('Přišel jsi mu moc blízko.');
   }
 }
 if (DEBUG) {
   const m = document.createElement('div'); m.id = 'dbgMenu';
-  const labels = [, ['dveře'], ['Zrzek'], ['let']];
+  const labels = [, ['dveře'], ['Zrzek'], ['let'], ['blesk']];
   for (let n = 1; n <= CHAPTERS; n++) {
     const row = document.createElement('div'); row.textContent = `${n === CHAPTER ? '▶' : ' '} KAP ${n}:`;
     for (const k in DEBUG_SCENES) {
@@ -3111,6 +3447,7 @@ if (DEBUG) {
 }
 // debug: rovnou splnit cíl kapitoly (spustí závěrečnou cutscénu)
 function debugFinish() {
+  if (CH4) return startLightning();
   if (CH3) return startFlight();
   if (CH2) {
     if (!zrzekAlive()) return;
@@ -3129,6 +3466,7 @@ newRun();
 player.pos.set(byCh(15, 22, 17) * CELL, 0, byCh(13, 12, 5) * CELL);
 player.yaw = 0;
 function updateEnemies(dt) {
+  if (CH4) return;
   if (CH3) return updateBilly(dt);
   if (!CH2) return updateBill(dt);
   updateZrzek(dt);
@@ -3144,7 +3482,8 @@ let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (now - last) / 1000); last = now; time += dt;
-  if (state === 'play' || state === 'note') {
+  if (CH4 && state === 'play') updateFlight(dt);
+  else if (state === 'play' || state === 'note') {
     updatePlayer(dt); updateItems(dt); updateMixer(dt); updateCh2World(dt); updateCh3World(dt);
     updateEnemies(dt);
     if (CH2) updateCurse(dt);
@@ -3155,6 +3494,7 @@ function loop(now) {
     updatePlayer(dt); updateWon(dt); updateItems(dt);
     if (CH2) { animateZrzek(dt); animateDog(dt); setPrompt(''); }
   }
+  else if (CH4 && (state === 'title' || state === 'intro')) updateFlight(dt, true);
   else if (state === 'title' || state === 'intro') {
     player.yaw = Math.sin(time * .15) * .6;
     camera.position.set(player.pos.x, 1.6, player.pos.z); camera.rotation.set(0, player.yaw, 0);
@@ -3164,6 +3504,6 @@ function loop(now) {
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
-window.__game = { scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene };
+window.__game = { fly, scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene };
 </script>
 </body>

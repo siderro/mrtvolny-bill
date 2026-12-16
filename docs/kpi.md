@@ -73,10 +73,25 @@ Stejná stránka s parametrem `?kapitola=3`, zobrazení se počítá do `/`. Kol
 | `billy-chytila` | prohra: Billy tě nahmatala nebo slyšela vlézt do skříně | při každé prohře |
 | `kap3-utek` | výhra (skok oknem s rogalem) | při každé výhře |
 | `cutscena-let-preskocena` | hráč přeskočil let na rogalu | při každém přeskočení |
-| `kap3-nova-hra` | restart kapitoly 3 (po prohře i po výhře) | 1× za relaci |
+| `kap3-nova-hra` | restart kapitoly 3 po prohře (z výhry se pokračuje do kapitoly 4) | 1× za relaci |
 
 **Trychtýř kapitoly 3:** `kap3-start` → `predmet-drevo|platno|drzadlo` → `kap3-rogalo` → `kap3-utek`.
 **Obtížnost:** `billy-chytila` : `kap3-utek`.
+
+### Kapitola 4 (Halucinace, `?kapitola=4`)
+Let na rogalu mezi halucinacemi, na konci uhodí blesk. Stejná stránka s parametrem `?kapitola=4`, zobrazení se počítá do `/`.
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `kap4-pokracovat` | klik na obrazovce výhry kapitoly 3 (přechod do letu) | 1× za relaci |
+| `kap4-start` | klik „Leť“ | 1× za relaci |
+| `kap4-pad` | prohra: třetí zásah halucinací, rogalo se zřítí | při každé prohře |
+| `kap4-blesk` | dokončení: vydržel 90 s, uhodil blesk | při každém dokončení |
+| `cutscena-blesk-preskocena`, `cutscena-pad-preskocena` | hráč přeskočil blesk / pád | při každém přeskočení |
+| `kap4-nova-hra` | restart kapitoly 4 (po prohře i po dokončení) | 1× za relaci |
+
+**Trychtýř kapitoly 4:** `kap4-start` → `kap4-blesk`.
+**Obtížnost:** `kap4-pad` : `kap4-blesk`.
 
 ## UTM konvence
 Odkazy, které sami šíříme:
