@@ -10,3 +10,11 @@ Co je potřeba rozhodnout a vyřešit:
 - **Režim:** kooperace (dva hráči hledají předměty), nebo asymetrie (jeden hraje nestvůru: Billa, Zrzka, Billy)?
 - **Synchronizace:** kdo je autorita nad nestvůrou, předměty a cutscénami. Nejjednodušší je „host počítá všechno, ostatní posílají vstup a pozici“.
 - **Kód:** stav hry je dnes v globálních proměnných pro jednoho hráče (`player`, `state`). Bylo by potřeba oddělit stav světa od lokálního hráče a přidat model druhého hráče.
+
+## Obtížnosti kapitol
+Lehká (dnešní hra), těžká a extrémní (zadáno 17. 12. 2026). Těžší obtížnost = víc bodů do žebříčku.
+
+- **Násobič skóre:** lehká ×1, těžká ×1,5, extrémní ×2,5. Násobí celé skóre kapitoly.
+- **Co se mění (nápady):** rychlejší a pozornější nepřátelé, méně předmětů, v kap. 4 hustší halucinace a menší zdraví (extrémní: jeden zásah = konec), v kap. 5 méně granátů, v extrémní kratší schovávání ve skříni.
+- **Žebříček s tím už počítá:** každý zápis nese obtížnost, tabulky jsou zvlášť pro každou kapitolu a obtížnost, tabulka Celá hra jen pro průchod na stejnou obtížnost.
+- **Volba:** na titulní obrazovce před startem kapitoly; odemčení těžké/extrémní třeba až po dohrání nižší.
