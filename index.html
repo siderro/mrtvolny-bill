@@ -32,9 +32,11 @@
   #debug { position: absolute; right: 16px; bottom: 16px; font-size: 12px; color: #7f7; text-align: right; white-space: pre; }
   #slot-klic.have, #slot-rogalo.have { color: #8dff9a; border-color: #3c9a48; }
   #slot-medail1.have, #slot-medail2.have { color: #ffd060; border-color: #b08020; }
-  .slot.heart { font-size: 18px; padding: 2px 8px; }
-  .slot.heart.have { color: #ff5a6a; border-color: #a02838; }
-  #trip { position: fixed; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen; }
+  #health { position: absolute; left: 16px; top: 16px; display: none; font-size: 13px; letter-spacing: 2px; color: #b8ad90; text-shadow: 1px 1px 0 #000; }
+  #healthBar { width: 200px; height: 8px; margin-top: 4px; background: rgba(0,0,0,.6); border: 1px solid #3a3328; }
+  #healthFill { height: 100%; width: 100%; background: #8a2a2a; transition: width .3s; }
+  #health.hit #healthFill { background: #e04030; }
+  #trip { position: fixed; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: multiply; }
   #curseBox { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); text-align: center; font-size: 13px; letter-spacing: 2px; color: #d9a0ff; display: none; }
   #curseBar { width: 200px; height: 7px; margin: 4px auto 0; background: rgba(0,0,0,.6); border: 1px solid #4a2a5a; }
   #curseFill { height: 100%; width: 0; background: #b040ff; }
@@ -116,6 +118,7 @@
 <div id="hud">
   <div id="crosshair"></div>
   <div id="inv"></div>
+  <div id="health">ZDRAVÍ<div id="healthBar"><div id="healthFill"></div></div></div>
   <div id="objective"></div>
   <div id="eye"><span id="eyeText">👁</span><div id="eyeBar"><div id="eyeFill"></div></div></div>
   <div id="curseBox">KLETBA<div id="curseBar"><div id="curseFill"></div></div><div id="curseHint">MAČKEJ MEZERNÍK!</div></div>
@@ -2488,7 +2491,7 @@ function zrzekDefeated() {
 // KAPITOLA 5: TOVÁRNA, DRZEK A MRZEK (level vymyslel Diviš)
 // Drzek je drzý a rychlý: honí tě, ale pořád se zastavuje a dělá ksichty. Tehdy na něj hoď granát.
 // Mrzek je znetvořený a pomalý. Když zařve, rozběhne se jako býk; po nárazu do zdi je chvíli omráčený.
-// Dotek ubere život. Jeden granát padoucha porazí a ten upustí půlku medailonku.
+// Dotek znamená konec, jako v předchozích kapitolách. Jeden granát padoucha porazí a ten upustí půlku medailonku.
 // ===================================================================
 const drzekFace = CH5 ? canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = '#d8a888'; g.fillRect(0, 0, w, h);
@@ -2701,12 +2704,10 @@ function updateDrzek(dt) {
       if (actorFollow(d, dt, 4.6) || d.phaseT > 3) { d.tauntCd = 0; d.state = 'chase'; d.phaseT = 0; d.path = null; }
       break;
   }
-  // dotek ubere život, pak Drzek uteče a posmívá se
-  if (d.state !== 'retreat' && !player.hidden && dP < 1.0 && (state === 'play' || state === 'note')) {
-    if (hurtPlayer(d, 'Drzek tě chytil, vyplázl na tebe jazyk a utekl se smíchem.', 'Drzek tě dostal') && state === 'play') setDrzek('retreat');
-    if (state === 'caught') return;
+  if (d.state !== 'retreat' && !player.hidden && !godMode && dP < 1.0 && (state === 'play' || state === 'note')) {
+    caught('Drzek tě chytil a vyplázl na tebe jazyk. Bléééé!', d, 'Drzek tě dostal'); return;
   }
-  if (enemyAtLocker(d)) { if (hurtPlayer(d, 'Viděl tě vlézt do skříňky. Bléééé!', 'Drzek tě dostal') && state === 'play') setDrzek('retreat'); if (state === 'caught') return; }
+  if (enemyAtLocker(d)) { caught('Viděl tě vlézt do skříňky. Bléééé!', d, 'Drzek tě dostal'); return; }
   if (d.speed > 0) { d.stepAcc += d.speed * dt; if (d.stepAcc > .9) { d.stepAcc = 0; SFX.drzekStep(); } }
   animateDrzek(dt);
 }
@@ -2798,13 +2799,12 @@ function updateMrzek(dt) {
       if (m.phaseT > 2.2) { m.chargeCd = 2.5; setMrzek(seen > 0 || m.sinceSeen < 3 ? 'chase' : 'patrol'); }
       break;
   }
-  // dotek (a hlavně náraz v rozběhu) ubere život
+  // dotek (a hlavně náraz v rozběhu) je konec
   const reach = m.state === 'charge' ? 1.5 : 1.25;
-  if (!['sleep', 'wake', 'stunned', 'recover'].includes(m.state) && !player.hidden && dP < reach && (state === 'play' || state === 'note')) {
-    if (hurtPlayer(m, 'Mrzek tě sevřel obří pěstí. Křup.', 'Mrzek tě rozdrtil', m.state === 'charge' ? 12 : 8) && state === 'play') setMrzek('recover');
-    if (state === 'caught') return;
+  if (!['sleep', 'wake', 'stunned', 'recover'].includes(m.state) && !player.hidden && !godMode && dP < reach && (state === 'play' || state === 'note')) {
+    caught(m.state === 'charge' ? 'Mrzek tě v rozběhu smetl jako býk. Křup.' : 'Mrzek tě sevřel obří pěstí. Křup.', m, 'Mrzek tě rozdrtil'); return;
   }
-  if (enemyAtLocker(m)) { if (hurtPlayer(m, 'Vyrval dvířka skříňky i s tebou.', 'Mrzek tě rozdrtil') && state === 'play') setMrzek('recover'); if (state === 'caught') return; }
+  if (enemyAtLocker(m)) { caught('Vyrval dvířka skříňky i s tebou.', m, 'Mrzek tě rozdrtil'); return; }
   if (m.speed > 0) { m.stepAcc += m.speed * dt; if (m.stepAcc > (m.state === 'charge' ? 1.6 : 1.1)) { m.stepAcc = 0; SFX.mrzekStep(); if (m.state === 'charge' && dP < 10) factory.shake = Math.max(factory.shake, .3); } }
   animateMrzek(dt);
 }
@@ -2832,43 +2832,17 @@ function animateMrzek(dt) {
   if (m.stars.visible) m.stars.rotation.y += dt * 5;
 }
 
-// zranění: ubere život, odhodí tě a na chvíli jsi nezranitelný. src = padouch, nebo místo výbuchu.
-function hurtPlayer(src, reason, title, push = 8) {
-  if (godMode || player.hurtT > 0 || (state !== 'play' && state !== 'note')) return false;
+// výbuch u hráče nezabije, jen ho odhodí a na chvíli omráčí. p = místo výbuchu.
+function blastPlayer(p, push = 9) {
+  if (godMode || player.hurtT > 0 || (state !== 'play' && state !== 'note')) return;
   if (state === 'note') closeNote();
   if (player.hidden) leaveHiding();
-  player.inv.lives--; player.hurtT = 2;
-  const from = src.pos || src, dx = player.pos.x - from.x, dz = player.pos.z - from.z, l = Math.hypot(dx, dz) || 1;
+  player.hurtT = 2;
+  const dx = player.pos.x - p.x, dz = player.pos.z - p.z, l = Math.hypot(dx, dz) || 1;
   player.kick.set(dx / l * push, 0, dz / l * push);
   SFX.hurt();
-  if (player.inv.lives <= 0) {
-    if (!src.pos) track('kap5-vybuch');
-    if (src.pos) caught(reason, src, title); else blownUp(reason);
-    return true;
-  }
-  if (!src.pos && enemyAlive(drzek) && drzek.pos.distanceTo(player.pos) < 20) { SFX.laugh(); whisper('Hahá, trefil ses sám!', 'cs-CZ', 1.9, 1.25); }
-  showMsg(player.inv.lives === 1 ? 'Poslední život! Pozor!' : src.pos ? `Au! Zbývají ti ${player.inv.lives} životy.` : `Granát tě ožehl! Zbývají ti ${player.inv.lives} životy.`, 2.5);
-  return true;
-}
-// poslední život vzal vlastní výbuch: kamera padne na zem
-function blownUp(reason) {
-  const p = player.pos.clone(), yaw = player.yaw;
-  playCutscene({
-    name: 'vybuch', dur: 2.4,
-    update(t) {
-      const k = ease(clamp01(t / 1.2));
-      camera.position.set(p.x, 1.6 - 1.35 * k, p.z); camera.rotation.set(-.2 * k, yaw, 1.3 * k);
-      $('flash').style.opacity = String(Math.max(0, .8 - t * .5));
-      setFade((t - 1.4) / .9);
-    },
-    end() {
-      $('flash').style.opacity = '0'; setFade(0);
-      state = 'lose'; document.exitPointerLock?.(); hud(false);
-      $('loseTitle').textContent = 'Vyhodil ses do vzduchu';
-      $('loseText').textContent = reason;
-      showScreen('lose');
-    },
-  });
+  if (enemyAlive(drzek) && drzek.pos.distanceTo(player.pos) < 20) { SFX.laugh(); whisper('Hahá, trefil ses sám!', 'cs-CZ', 1.9, 1.25); }
+  showMsg('Výbuch tě odhodil! Drž se dál od granátů.', 2.5);
 }
 
 function enemyDie(e) {
@@ -2914,7 +2888,7 @@ function puff(p, n, spread = 1, up = 1.5, size = 1) {
     s.m.visible = true; s.m.material.opacity = .55; s.m.scale.setScalar(s.size);
   }
 }
-function explode(p, src) {
+function explode(p) {
   const B = factory.boom;
   const f = B.fires[B.fi++ % B.fires.length]; f.t = 0; f.m.position.set(p.x, Math.max(.7, p.y), p.z); f.m.visible = true;
   B.light.position.set(p.x, 1.6, p.z); B.light.intensity = 420;
@@ -2936,7 +2910,7 @@ function explode(p, src) {
   if (!factory.door.open && Math.hypot(p.x - factory.door.pos.x, p.z - factory.door.pos.z) < 3.6) blowDoor();
   for (const b of barrels) if (b.alive && Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 3.2) { b.alive = false; B.queue.push({ t: .15 + Math.random() * .2, b }); }
   if (dP < BLAST_R_PLAYER && lineOfSight(p.x, p.z, player.pos.x, player.pos.z)) {
-    hurtPlayer(p.clone(), src === 'sud' ? 'Hořlavý sud vybuchl a tebe to smetlo.' : 'Stál jsi moc blízko u vlastního granátu.', '', 9);
+    blastPlayer(p.clone());
   }
   makeNoise(p, 30);
 }
@@ -2965,7 +2939,7 @@ function updateBoom(dt) {
   // sudy vybuchují řetězově, každý s malým zpožděním
   for (const q of B.queue) q.t -= dt;
   const ready = B.queue.filter(q => q.t <= 0); B.queue = B.queue.filter(q => q.t > 0);
-  for (const q of ready) { q.b.group.visible = false; openCells.add(q.b.c + ',' + q.b.r); explode(q.b.pos.clone(), 'sud'); }
+  for (const q of ready) { q.b.group.visible = false; openCells.add(q.b.c + ',' + q.b.r); explode(q.b.pos.clone()); }
   factory.shake = Math.max(0, factory.shake - dt * 2.2);
   if (state !== 'play') factory.held.visible = false;
   B.flash = Math.max(0, B.flash - dt * 2.5);
@@ -3094,7 +3068,7 @@ const player = {
   pos: new THREE.Vector3(), yaw: 0, pitch: 0, stamina: 1, exhausted: false, crouch: false, flash: true,
   inv: {}, bob: 0, stepAcc: 0, eye: 1.6, hidden: null, curse: 0, hurtT: 0, kick: new THREE.Vector3(),
 };
-const emptyInv = () => CH5 ? { lives: 5, granat: 0, medail1: false, medail2: false } : CH4 ? { lives: 3 } : CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
+const emptyInv = () => CH5 ? { granat: 0, medail1: false, medail2: false } : CH4 ? { health: 1 } : CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
   ? { klic1: false, klic2: false, lepidlo: false, kost: 0, klic: false }
   : { sumak: false, tatarka: false, limca: 0, cure: false };
 const keys = {};
@@ -3194,7 +3168,7 @@ function updateItems(dt) {
       it.fuse -= dt; it.tickT -= dt;
       it.spark.visible = Math.random() > .25; it.spark.scale.setScalar(.6 + Math.random());
       if (it.tickT <= 0) { SFX.tick(m.position, 1 - it.fuse / FUSE); it.tickT = .08 + .3 * (it.fuse / FUSE); }
-      if (it.fuse <= 0) { removeItem(it); explode(m.position.clone().setY(Math.max(.3, m.position.y)), 'granat'); continue; }
+      if (it.fuse <= 0) { removeItem(it); explode(m.position.clone().setY(Math.max(.3, m.position.y))); continue; }
     }
     if (!it.resting) {
       const v = it.vel; v.y -= 15 * dt;
@@ -3580,7 +3554,7 @@ function startFlight() {
 // KAPITOLA 4: LET NA ROGALU MEZI HALUCINACEMI
 // Rogalo letí samo na východ (+x), hráč uhýbá doleva/doprava (z) a nahoru/dolů (y).
 // ===================================================================
-const FLY_T = 90;                                        // za kolik sekund uhodí blesk
+const FLY_T = 90, HIT_DMG = 1 / 3;                                        // za kolik sekund uhodí blesk
 const FLY_ZC = ROOF_ZC, FLY_SIDE = 14, FLY_LOW = GROUND_Y + 8, FLY_HIGH = 12;
 const FLY_SKY = new THREE.Color(0x0b1018);
 const fly = { t: 0, x: 0, y: 0, z: 0, vy: 0, vz: 0, mx: 0, my: 0, hitT: 0, dizzy: 0, trip: 0, spawnT: 2, boltT: 5, bolt: 0, birds: [], over: false };
@@ -3600,7 +3574,9 @@ const BIRD_GEO = (() => {
     tip: tris([[0, 0, 0], [-.2, 0, .18], [0, 0, .42], [0, 0, 0], [0, 0, .42], [.2, 0, .18]]),
   };
 })();
-const BONE_MAT = lam({ color: 0x1a1214 }), EYE_MAT = new THREE.MeshBasicMaterial({ color: 0x000000 }), BEAK_MAT = lam({ color: 0xd8a030, emissive: 0x302000 });
+// halucinace jsou temné jako noc, ve tmě je vidět hlavně žhnoucí oči
+const BONE_MAT = lam({ color: 0x0a0708 }), EYE_MAT = new THREE.MeshBasicMaterial({ color: 0xff3a10 }), BEAK_MAT = lam({ color: 0x4a3a28, emissive: 0x100800 });
+const BIRD_HUES = [[.02, .45, .14], [.0, .55, .18], [.17, .35, .14], [.75, .3, .15], [.08, .3, .1], [.55, .25, .12]];   // [h, s, l]: krev, rez, olivová, modřina, hlína, popel
 function makeHallucination() {
   const g = new THREE.Group();
   const body = lam({ color: 0xffffff }), belly = lam({ color: 0xffffff }), wingM = lam({ color: 0xffffff, side: THREE.DoubleSide });
@@ -3628,16 +3604,19 @@ function makeHallucination() {
   return { g, mats: [body, belly, wingM], wings, tail, base: new THREE.Color(), active: false, x0: 0, y0: 0, z0: 0, vy: 0, vz: 0, t: 0, speed: 0, kind: '', size: 1, flickT: 0, flickOn: 0, phase: 0, heard: false };
 }
 function birdColor(b, c) {
-  b.mats[0].color.copy(c); b.mats[0].emissive.copy(c).multiplyScalar(.45);
-  b.mats[1].color.copy(c).lerp(WHITE, .5); b.mats[1].emissive.copy(b.mats[1].color).multiplyScalar(.35);
-  b.mats[2].color.copy(c).multiplyScalar(.6); b.mats[2].emissive.copy(c).multiplyScalar(.3);
+  b.mats[0].color.copy(c); b.mats[0].emissive.copy(c).multiplyScalar(.25);
+  b.mats[1].color.copy(c).lerp(BONE, .4); b.mats[1].emissive.copy(b.mats[1].color).multiplyScalar(.15);
+  b.mats[2].color.copy(c).multiplyScalar(.5); b.mats[2].emissive.copy(c).multiplyScalar(.12);
 }
-const WHITE = new THREE.Color(0xffffff), tmpC = new THREE.Color();
+const BONE = new THREE.Color(0x8a7a5a), tmpC = new THREE.Color();
+// probliknutí: nemocně bledá, krvavě rudá, nebo skoro zhasne
+const flickColor = () => { const r = Math.random(); return r < .35 ? tmpC.setHSL(.15, .25, .55) : r < .7 ? tmpC.setHSL(0, .8, .3) : tmpC.setHSL(0, 0, .02); };
 function spawnBird(kind, y, z, speed, size = 1) {
   let b = fly.birds.find(b => !b.active);
   if (!b) { if (fly.birds.length >= 32) return null; b = makeHallucination(); fly.birds.push(b); }
   Object.assign(b, { active: true, kind, x0: fly.x + 115, y0: y, z0: z, t: 0, speed, size, vy: 0, vz: 0, flickT: .2 + Math.random() * .6, flickOn: 0, phase: Math.random() * 6, heard: false, turn: (Math.random() < .5 ? -1 : 1) * (.45 + Math.random() * .5) });
-  b.base.setHSL(Math.random(), .85, .55); birdColor(b, b.base);
+  const [h, sat, l] = BIRD_HUES[Math.random() * BIRD_HUES.length | 0];
+  b.base.setHSL(h, sat, l * (.8 + Math.random() * .4)); birdColor(b, b.base);
   b.g.scale.setScalar(size); b.g.position.set(b.x0, y, z); b.g.visible = true;
   if (kind === 'dive') {
     // střemhlav: míří tam, kde je hráč teď, a dorazí tam, až ho mine
@@ -3689,7 +3668,7 @@ function updateBirds(dt, demo) {
     // přeblikávání náhodnými barvami
     b.flickT -= dt;
     if (b.flickOn > 0) { b.flickOn -= dt; if (b.flickOn <= 0) birdColor(b, b.base); }
-    if (b.flickT <= 0) { b.flickT = .15 + Math.random() * .65; b.flickOn = .05 + Math.random() * .15; birdColor(b, tmpC.setHSL(Math.random(), 1, .5 + Math.random() * .3)); }
+    if (b.flickT <= 0) { b.flickT = .3 + Math.random() * 1.2; b.flickOn = .05 + Math.random() * .15; birdColor(b, flickColor()); }
     const d = Math.hypot(p.x - fly.x, p.y - fly.y, p.z - fly.z);
     if (p.x > fly.x - 1) nearest = Math.min(nearest, d);
     if (!b.heard && d < 18 && actx) { b.heard = true; const v = 1 - d / 18; SFX.chirp(.4 + v); if (Math.random() < .4) SFX.roar(.5 + v); }
@@ -3700,17 +3679,18 @@ function updateBirds(dt, demo) {
 }
 function birdHit(b) {
   b.active = false; b.g.visible = false;
-  player.inv.lives--;
+  // tři zásahy a je konec, zdraví se cestou nedoplňuje
+  player.inv.health = Math.max(0, player.inv.health - HIT_DMG);
   fly.hitT = 1.6; fly.dizzy = 1.8; fly.trip = 1;
   SFX.hit(); SFX.chirp(1.2);
-  if (player.inv.lives <= 0) { track('kap4-pad'); return startCrash(); }
-  showMsg(player.inv.lives === 1 ? 'Poslední život! Uhýbej!' : 'Halucinace tě trefila! Točí se ti hlava…', 2);
+  if (player.inv.health < .01) { track('kap4-pad'); return startCrash(); }
+  showMsg(player.inv.health < HIT_DMG + .01 ? 'Už skoro nevidíš! Uhýbej!' : 'Halucinace tě trefila! Točí se ti hlava…', 2);
 }
-// barevné probliknutí přes celou obrazovku
+// temné probliknutí přes celou obrazovku: obraz zrudne a ztmavne
 function setTrip(v) {
   const el = $('trip');
-  el.style.opacity = String(clamp01(v));
-  if (v > 0) el.style.background = `hsl(${(Math.random() * 360) | 0},100%,50%)`;
+  el.style.opacity = String(clamp01(v)); el.style.mixBlendMode = 'multiply';
+  if (v > 0) el.style.background = `hsl(${(350 + Math.random() * 25) % 360},${60 + Math.random() * 30 | 0}%,${8 + Math.random() * 14 | 0}%)`;
 }
 function flyCamera(roll = 0, pitch = 0, extraFov = 0) {
   camera.position.set(fly.x, fly.y, fly.z);
@@ -3818,9 +3798,9 @@ function startLightning() {
       if (fly.boltMesh) fly.boltMesh.visible = struck && t < 1.3 && Math.random() > .2;
       const fall = struck && t > .9;
       if (struck) {
-        // bílý záblesk, pak barevné mžitky
+        // bílý záblesk, pak temné mžitky
         const el = $('trip');
-        if (t < 1.3) { el.style.background = '#fff'; el.style.opacity = String(Math.random() > .5 ? .85 : .1); }
+        if (t < 1.3) { el.style.mixBlendMode = 'screen'; el.style.background = '#fff'; el.style.opacity = String(Math.random() > .5 ? .85 : .1); }
         else setTrip(Math.max(0, 2 - t) * .6);
         // rogalo shoří a odletí
         const ts = t - .35;
@@ -3957,9 +3937,8 @@ function showScreen(id) { for (const s of document.querySelectorAll('.screen')) 
 function hud(on) { $('hud').classList.toggle('show', on); }
 // sloty inventáře: [klíč, popisek, má?]
 const SLOTS = CH5 ? [
-  ...[1, 2, 3, 4, 5].map(n => ['zivot' + n, '♥', i => i.lives >= n]),
   ['granat', i => `GRANÁTY ×${i.granat}`, i => i.granat > 0], ['medail1', 'MEDAILONEK ½'], ['medail2', 'MEDAILONEK ½'],
-] : CH4 ? [1, 2, 3].map(n => ['zivot' + n, '♥', i => i.lives >= n]) : CH3 ? [
+] : CH4 ? [] : CH3 ? [
   ['drevo', 'DŘEVO'], ['platno', 'PLÁTNO'], ['drzadlo', 'DRŽADLO'],
   ['plechovka', i => `PLECHOVKY ×${i.plechovka}`, i => i.plechovka > 0], ['rogalo', 'ROGALO'],
 ] : CH2 ? [
@@ -3968,7 +3947,7 @@ const SLOTS = CH5 ? [
 ] : [
   ['sumak', 'ŠUMÁK'], ['limca', i => `LIMČA ×${i.limca}`, i => i.limca > 0], ['tatarka', 'TATARKA'], ['cure', 'LÉK'],
 ];
-$('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot${k.startsWith('zivot') ? ' heart' : ''}" id="slot-${k}"></div>`).join('');
+$('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot" id="slot-${k}"></div>`).join('');
 function objective() {
   const i = player.inv;
   if (CH5) {
@@ -4031,6 +4010,8 @@ function updateHUD(dt) {
     else if (d.state === 'investigate' || m.state === 'investigate' || m.state === 'wake') eye('👁 Něco zaslechli', 50, '#d8b040');
     else eye('👁', 0, '#d8b040');
   } else if (CH4) {
+    $('healthFill').style.width = (player.inv.health * 100).toFixed(0) + '%';
+    $('health').classList.toggle('hit', fly.hitT > 0 && Math.sin(time * 30) > 0);
     const near = clamp01(1 - (fly.nearest - 4) / 30);
     et.textContent = near > .6 ? '🐉 HALUCINACE!' : '🐉';
     ef.style.width = (near * 100).toFixed(0) + '%'; ef.style.background = near > .6 ? '#d01010' : '#d8b040';
@@ -4055,8 +4036,8 @@ function updateHUD(dt) {
   else if (bill.state === 'chase') { et.textContent = '👁 BILL TĚ VIDÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
   else if (bill.state === 'limca') { et.textContent = '👁 Bill pije limču'; ef.style.width = '0%'; }
   else { et.textContent = '👁'; ef.style.width = (bill.awareness * 100).toFixed(0) + '%'; ef.style.background = '#d8b040'; }
-  if (DEBUG && CH5) $('debug').textContent = `drzek: ${drzek.state}\nmrzek: ${mrzek.state}\nživoty: ${player.inv.lives}  granáty: ${player.inv.granat}\ndveře: ${factory.door.open ? 'odpálené' : 'zavřené'}  brána: ${factory.gate.open.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
-  else if (DEBUG && CH4) $('debug').textContent = `let: ${fly.t.toFixed(1)} / ${FLY_T} s\nživoty: ${player.inv.lives}\nhalucinace: ${fly.birds.filter(b => b.active).length} / ${fly.birds.length}\ngod: ${godMode}`;
+  if (DEBUG && CH5) $('debug').textContent = `drzek: ${drzek.state}\nmrzek: ${mrzek.state}\ngranáty: ${player.inv.granat}\ndveře: ${factory.door.open ? 'odpálené' : 'zavřené'}  brána: ${factory.gate.open.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  else if (DEBUG && CH4) $('debug').textContent = `let: ${fly.t.toFixed(1)} / ${FLY_T} s\nzdraví: ${Math.round(player.inv.health * 100)} %\nhalucinace: ${fly.birds.filter(b => b.active).length} / ${fly.birds.length}\ngod: ${godMode}`;
   else if (DEBUG && CH3) $('debug').textContent = `billy: ${billy.state}\nstůl: ${bench3.stage}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG && CH2) $('debug').textContent = `zrzek: ${zrzek.state}\npes: ${dog.state}\nkletba: ${player.curse.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG) $('debug').textContent = `stav: ${bill.state} ${bill.phase || ''}\nawareness: ${bill.awareness.toFixed(2)}\nvidí: ${bill.seeing.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
@@ -4337,9 +4318,10 @@ if (CH4) {
     'Rogalo letí samo · <b>Esc</b> pauza<br>Hraj se sluchátky.';
   $('intro').querySelector('.story').innerHTML =
     'Letíš na rogalu z Billovy vily nocí a deštěm. Kletba Zrzka čaroděje ti ale ještě sedí v hlavě a začínáš vidět <em>halucinace</em>.<br><br>' +
-    'Vypadají jako <em>vrabci</em>, jenže mají <em>dračí křídla</em> a <em>dračí ocas</em>. Mají barvu a přeblikávají všemi možnými barvami.<br><br>' +
+    'Vypadají jako <em>vrabci</em>, jenže mají <em>dračí křídla</em> a <em>dračí ocas</em>. Jsou tmavé jako noc, oči jim žhnou a občas se ve tmě nezdravě rozblikají.<br><br>' +
     'Rogalo letí samo. Ty <em>uhýbej</em>: <em>WASD</em>, <em>šipky</em> nebo <em>myš</em>, doleva, doprava, nahoru a dolů.<br><br>' +
-    'Máš <em>3 životy</em>. Každý zásah ti zamotá hlavu. A vydrž, bouřka je čím dál blíž…';
+    'Každý zásah ti ubere kus <em>zdraví</em> a zamotá hlavu. Zdraví se cestou nedoplní. A vydrž, bouřka je čím dál blíž…';
+  $('health').style.display = 'block';
   $('intro').querySelector('.blink').textContent = 'KLIKNI A LEŤ';
   $('winTitle').textContent = 'Uhodil do tebe blesk';
   $('winText').innerHTML = 'Obloha se rozsvítila, rogalo shořelo a ty padáš tmou. Halucinace se rozprchly.<br>' +
@@ -4356,15 +4338,13 @@ if (CH5) {
     '<b>G</b> / <b>pravé tlačítko</b> hodit granát · <b>Esc</b> pauza<br>' +
     'Hraj se sluchátky.';
   $('title').querySelector('.credit').innerHTML = 'Hru vymyslel a vytvořil <b>Olaf</b> · 5. level vymyslel <b>Diviš</b>';
-  // ukazatel hrozby vpravo nahoře, ať nepřekrývá pět srdíček a inventář
-  Object.assign($('eye').style, { left: 'auto', right: '16px', transform: 'none', textAlign: 'right' });
   $('intro').querySelector('.story').innerHTML =
     'Blesk spálil rogalo a ty jsi propadl střechou do staré <em>továrny</em>. Patří dvěma bratrům, <em>Drzkovi</em> a <em>Mrzkovi</em>.<br><br>' +
     '<em>Drzek</em> je drzý a rychlý. Honí tě, ale pořád se zastavuje, vyplazuje jazyk a dělá ksichty. ' +
     '<em>Mrzek</em> je znetvořený, obří a pomalý. Když ale zařve, rozběhne se jako býk. Spí v kotelně za <em>ocelovými dveřmi</em>.<br><br>' +
     'Každý z nich má <em>půlku medailonku</em>, který otevírá bránu ven. Poraz je <em>granátem</em> (<em>G</em>), seber obě půlky a uteč. ' +
     'Granátem musíš odpálit i ocelové dveře.<br><br>' +
-    'Máš <em>5 životů</em>. Když tě bratři chytí, o jeden přijdeš. A pozor, <em>granát zraní i tebe</em>!';
+    'Když tě bratři chytí, je konec. A pozor, <em>výbuch granátu odhodí i tebe</em>!';
   $('intro').querySelector('.blink').textContent = 'KLIKNI A VSTAŇ';
 }
 // výběr z odemčených kapitol
@@ -4452,8 +4432,8 @@ addEventListener('keydown', e => {
     if (enemyAlive(drzek)) enemyDie(drzek); else if (!factory.door.open) blowDoor(); else if (enemyAlive(mrzek)) { if (mrzek.state === 'sleep') setMrzek('patrol'); enemyDie(mrzek); }
   }
   if (DEBUG && e.code === 'KeyO') {
-    if (CH5) Object.assign(player.inv, { lives: 5, granat: player.inv.granat + 3 });
-    else if (CH4) player.inv.lives = 3;
+    if (CH5) player.inv.granat += 3;
+    else if (CH4) player.inv.health = 1;
     else if (CH3) Object.assign(player.inv, { drevo: true, platno: true, drzadlo: true, plechovka: player.inv.plechovka + 3 });
     else if (CH2) Object.assign(player.inv, { klic1: true, klic2: true, lepidlo: true, kost: player.inv.kost + 3 });
     else Object.assign(player.inv, { sumak: true, tatarka: true, limca: player.inv.limca + 3 });
@@ -4488,7 +4468,7 @@ function debugScene(name) {
   else if (name === 'cutscena') { if (CHAPTER === 1) { giveCure(); startDoorScene(); } else debugFinish(); }
   else if (name === 'vyhra') { if (CH5) return showCredits(); if (CHAPTER === 1) giveCure(); state = 'winScreen'; hud(false); showScreen('win'); }
   else if (name === 'prohra') {
-    if (CH5) caught('Drzek tě chytil, vyplázl na tebe jazyk a utekl se smíchem.', drzek, 'Drzek tě dostal');
+    if (CH5) caught('Drzek tě chytil a vyplázl na tebe jazyk. Bléééé!', drzek, 'Drzek tě dostal');
     else if (CH4) { lock(); startCrash(); }
     else if (CH3) caught('Nahmatala tě ve tmě. Příště tišeji.', billy, 'Billy tě dostala');
     else if (CH2) caught('Kletba tě přemohla. Teď budeš Zrzkovi navždy nosit limču.', zrzek, 'Stal ses Zrzkovým otrokem');

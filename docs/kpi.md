@@ -85,7 +85,7 @@ Let na rogalu mezi halucinacemi, na konci uhodí blesk. Stejná stránka s param
 |---|---|---|
 | `kap4-pokracovat` | klik na obrazovce výhry kapitoly 3 (přechod do letu) | 1× za relaci |
 | `kap4-start` | klik „Leť“ | 1× za relaci |
-| `kap4-pad` | prohra: třetí zásah halucinací, rogalo se zřítí | při každé prohře |
+| `kap4-pad` | prohra: třetí zásah halucinací vyčerpá pruh zdraví, rogalo se zřítí | při každé prohře |
 | `kap4-blesk` | dokončení: vydržel 90 s, uhodil blesk | při každém dokončení |
 | `cutscena-blesk-preskocena`, `cutscena-pad-preskocena` | hráč přeskočil blesk / pád | při každém přeskočení |
 | `kap4-nova-hra` | restart kapitoly 4 po prohře (z dokončení se pokračuje do kapitoly 5) | 1× za relaci |
@@ -108,8 +108,8 @@ Poslední kapitola: Drzek, Mrzek, granáty a útěk branou, pak titulky. Stejná
 | `mrzek-porazen` | Mrzka zasáhl granát | 1× za relaci |
 | `medailonek-cely` | sebrané obě půlky, brána se otevírá | 1× za relaci |
 | `skrin` | sdílené s kapitolami 1–3 | 1× za relaci |
-| `drzek-chytil`, `mrzek-chytil` | prohra: o poslední život tě připravil Drzek / Mrzek | při každé prohře |
-| `kap5-vybuch` | prohra: poslední život vzal vlastní granát nebo vybuchlý sud | při každé prohře |
+| `drzek-chytil`, `mrzek-chytil` | prohra: chytil tě Drzek / Mrzek | při každé prohře |
+| `kap5-vybuch` | *zrušeno 17. 12. 2026* (dřív prohra vlastním granátem; výbuch teď jen odhodí) | |
 | `kap5-utek` | výhra: útěk branou ven | při každé výhře |
 | `konec-hry` | zobrazení titulků | 1× za relaci |
 | `titulky-dokoukane` | titulky dojely až do konce (nebyly přeskočené) | 1× za relaci |
