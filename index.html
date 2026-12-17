@@ -95,6 +95,25 @@
   .cr .name.small { font-size: clamp(20px, 4vw, 30px); }
   #creditsEnd { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; }
   #creditsEnd.show { display: flex; }
+  #win, #creditsEnd { justify-content: safe center; overflow-y: auto; }
+  #score { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; width: min(760px, 100%); margin-bottom: 24px; }
+  #score:empty { display: none; }
+  .sbox { width: min(360px, 100%); border: 2px solid #3a3328; background: rgba(0,0,0,.55); padding: 12px 14px; font-size: 14px; color: #b8ad90; cursor: default; text-align: left; }
+  .sbox .stitle { font-size: 13px; letter-spacing: 3px; color: #e6c46a; text-align: center; margin-bottom: 8px; }
+  .sbox .srow { display: flex; justify-content: space-between; }
+  .sbox .stotal { display: flex; justify-content: space-between; border-top: 1px solid #3a3328; margin-top: 4px; padding-top: 4px; font-size: 18px; color: #f0e2b0; }
+  .sbox .snote { margin-top: 10px; text-align: center; color: #a59a80; }
+  .sbox .srec { margin-top: 10px; text-align: center; color: #ffd060; letter-spacing: 2px; animation: blink 1.4s infinite; }
+  .sbox form { display: flex; gap: 6px; margin-top: 6px; }
+  .sbox input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 6px 8px; background: #000; color: #f0e2b0; border: 2px solid #a08a50; }
+  .sbox button { font: inherit; padding: 6px 10px; background: #2a2418; color: #f0e2b0; border: 2px solid #a08a50; cursor: pointer; }
+  .sbox ol { margin: 10px 0 0; padding: 0; list-style: none; }
+  .sbox li { display: flex; gap: 8px; padding: 1px 4px; }
+  .sbox li .n { width: 2ch; text-align: right; color: #5a5245; }
+  .sbox li .j { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sbox li.me { background: #3a2a10; color: #ffd060; }
+  .sbox.bad { border-color: #a02020; }
+  .sbox .sbad { margin-top: 10px; text-align: center; color: #ff5040; font-size: 16px; }
 </style>
 <script>window.goatcounter = { path: () => location.pathname };</script>
 <script data-goatcounter="https://mrtvolnybill.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
@@ -206,6 +225,7 @@
     „I… C… U,“ zašeptal. „Konečně tě vidím. Díky. Máš ještě limču?“<br><br>
     Pak ztišil hlas. „Ale ten, kdo mě proklel, pořád sedí dole ve sklepě…“
   </div>
+  <div id="score"></div>
   <div class="sub">Hru vymyslel a vytvořil Olaf.</div>
   <div class="blink" id="winNext">KLIKNI PRO KAPITOLU 2</div>
 </div>
@@ -252,6 +272,86 @@ function trackOnce(key, path, title) {
     sessionStorage.setItem('gc:' + key, '1');
   } catch (e) { /* soukromé okno: stačí Set v paměti */ }
   track(path, title);
+}
+
+// ===================================================================
+// SKÓRE A ŽEBŘÍČEK (server v leaderboard/, body počítá on)
+// Během hry se nic neukazuje. Po dohrání kapitoly se pošlou surová čísla, server vrátí body a top 10.
+// ===================================================================
+const API = DEBUG ? 'http://localhost:8787' : '';   // adresa Workeru, doplní se po nasazení (leaderboard/README.md)
+const OBTIZNOST = 'lehka';                          // obtížnosti zatím nejsou (docs/backlog.md)
+const stats = { cas: 0, honicky: 0, zasahy: 0, done: false };
+let wasChase = false;
+const PROHRY_KEY = 'mb:prohry' + CHAPTER;
+const getProhry = () => { try { return +sessionStorage.getItem(PROHRY_KEY) || 0; } catch (e) { return 0; } };
+function addProhra() { try { sessionStorage.setItem(PROHRY_KEY, String(getProhry() + 1)); } catch (e) { /* bez úložiště */ } }
+function resetStats() { Object.assign(stats, { cas: 0, honicky: 0, zasahy: 0, done: false }); wasChase = false; }
+
+// konec kapitoly: zapíše průchod hrou a pošle výsledky na server
+function chapterDone() {
+  if (stats.done) return;
+  stats.done = true;
+  const s = { cas: Math.round(stats.cas * 10) / 10, prohry: getProhry() };
+  if (CH4) Object.assign(s, { zasahy: stats.zasahy, zdravi: Math.round(player.inv.health * 1000) / 1000 });
+  else s.honicky = stats.honicky;
+  try { sessionStorage.removeItem(PROHRY_KEY); } catch (e) { /* bez úložiště */ }
+  // celá hra se počítá, jen když jdou kapitoly za sebou od první
+  let run = null;
+  try { run = JSON.parse(localStorage.getItem('mb:beh')); } catch (e) { /* nic */ }
+  if (CHAPTER === 1) run = { o: OBTIZNOST, k: [s] };
+  else if (run && run.o === OBTIZNOST && Array.isArray(run.k) && run.k.length === CHAPTER - 1) run.k.push(s);
+  else run = null;
+  try { if (run) localStorage.setItem('mb:beh', JSON.stringify(run)); else localStorage.removeItem('mb:beh'); } catch (e) { /* bez úložiště */ }
+  const box = document.getElementById('score');
+  box.innerHTML = '';
+  if (!API) return;
+  scoreBox(box, 'kap' + CHAPTER, `KAPITOLA ${CHAPTER} · ŽEBŘÍČEK`, s);
+  if (CHAPTER === CHAPTERS && run?.k.length === CHAPTERS) scoreBox(box, 'hra' + CHAPTERS, 'CELÁ HRA · ŽEBŘÍČEK', { kapitoly: run.k });
+}
+async function api(path, data) {
+  const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.chyba || r.status);
+  return j;
+}
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const topList = top => top.length ? '<ol>' + top.map(r => `<li class="${r.ja ? 'me' : ''}"><span class="n">${r.poradi}.</span><span class="j">${esc(r.jmeno)}</span><span>${r.body}</span></li>`).join('') + '</ol>'
+  : '<div class="snote">Tabulka je zatím prázdná.</div>';
+async function scoreBox(parent, tabulka, title, s) {
+  const el = document.createElement('div');
+  el.className = 'sbox';
+  // klik ani psaní v žebříčku nesmí odkliknout obrazovku výhry
+  for (const ev of ['click', 'mousedown', 'keydown']) el.addEventListener(ev, e => e.stopPropagation());
+  el.innerHTML = `<div class="stitle">${title}</div><div class="snote">Počítám body…</div>`;
+  parent.appendChild(el);
+  let r;
+  try { r = await api('/vysledek', { tabulka, obtiznost: OBTIZNOST, stats: s }); }
+  catch (e) { el.innerHTML = `<div class="stitle">${title}</div><div class="snote">Žebříček teď není dostupný.</div>`; return; }
+  track('skore-odeslano');
+  const head = `<div class="stitle">${title}</div>` + r.rozpis.map(([k, v]) => `<div class="srow"><span>${esc(k)}</span><span>${v}</span></div>`).join('') +
+    `<div class="stotal"><span>Celkem</span><span>${r.body}</span></div>`;
+  if (!r.doTabulky) { el.innerHTML = head + topList(r.top) + `<div class="snote">Na tabulku ti chybělo ${r.chybi} bodů.</div>`; return; }
+  el.innerHTML = head + `<div class="srec">NOVÝ REKORD! ${r.poradi}. MÍSTO</div>` +
+    '<form><input maxlength="12" placeholder="Zapiš své jméno" autocomplete="off"><button>ZAPSAT</button></form><div class="snote"></div>' + topList(r.top);
+  const form = el.querySelector('form'), input = el.querySelector('input'), note = el.querySelector('.snote');
+  input.focus();
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const jmeno = input.value.trim();
+    if (jmeno.length < 3) { note.textContent = 'Jméno musí mít aspoň 3 znaky.'; return; }
+    form.querySelector('button').disabled = true;
+    let z;
+    try { z = await api('/jmeno', { id: r.id, token: r.token, jmeno }); }
+    catch (err) { note.textContent = err.message === 'zápis už nejde' ? 'Na zápis už je pozdě.' : String(err.message); form.querySelector('button').disabled = false; return; }
+    if (z.potrestan) {
+      track('sprosty-zapis');
+      el.classList.add('bad');
+      el.innerHTML = `<div class="stitle">${title}</div><div class="sbad">Sprostá slova sem nepatří.<br>Tvůj výsledek byl smazán.</div><div class="snote">Zkus to znovu a slušně.</div>`;
+      return;
+    }
+    if (z.zapsano) track('rekord-zapsan');
+    el.innerHTML = head + (z.zapsano ? '' : '<div class="snote">Mezitím tě někdo předběhl.</div>') + topList(z.top);
+  });
 }
 
 // ===================================================================
@@ -2484,7 +2584,7 @@ function zrzekDefeated() {
   zrzek.beam.visible = false; player.curse = 0;
   SFX.win(); setPrompt('');
   showMsg('Zrzek je poražen! Kletba je zlomená.', 4);
-  track('zrzek-porazen');
+  track('zrzek-porazen'); chapterDone();
 }
 
 // ===================================================================
@@ -3006,7 +3106,7 @@ function startFallIn() {
 // konec: brána je otevřená, ven do svítání, kde čeká Bill s limčou, pak titulky
 function startEscape() {
   if (state !== 'play') return;
-  track('kap5-utek');
+  track('kap5-utek'); chapterDone();
   const g = factory.gate;
   if (!factory.outside) factory.outside = buildFactoryOutside();
   factory.outside.visible = true;
@@ -3501,7 +3601,7 @@ function startFlight() {
   scene.background = SKY.clone(); scene.fog.color.copy(SKY);
   camera.far = 700; camera.updateProjectionMatrix();
   player.inv.rogalo = false;
-  track('kap3-utek');
+  track('kap3-utek'); chapterDone();
   const p = start.clone(), E = -Math.PI / 2;   // yaw k východu, ven z okna
   let yaw0 = player.yaw - E; while (yaw0 > Math.PI) yaw0 -= Math.PI * 2; while (yaw0 < -Math.PI) yaw0 += Math.PI * 2;
   let head = 0, vy = 0, jumped = false;
@@ -3680,7 +3780,7 @@ function updateBirds(dt, demo) {
 function birdHit(b) {
   b.active = false; b.g.visible = false;
   // tři zásahy a je konec, zdraví se cestou nedoplňuje
-  player.inv.health = Math.max(0, player.inv.health - HIT_DMG);
+  player.inv.health = Math.max(0, player.inv.health - HIT_DMG); stats.zasahy++;
   fly.hitT = 1.6; fly.dizzy = 1.8; fly.trip = 1;
   SFX.hit(); SFX.chirp(1.2);
   if (player.inv.health < .01) { track('kap4-pad'); return startCrash(); }
@@ -3819,7 +3919,7 @@ function startLightning() {
     end() {
       if (fly.boltMesh) fly.boltMesh.visible = false;
       setTrip(0); wing.visible = false;
-      track('kap4-blesk');
+      track('kap4-blesk'); chapterDone();
       state = 'winScreen'; document.exitPointerLock?.(); hud(false); showScreen('win');
     },
   });
@@ -3902,7 +4002,7 @@ function giveCure() {
   bill.faceMat.map = FACE_CURED; bill.faceMat.needsUpdate = true;
   bill.yaw = Math.atan2(player.pos.x - bill.pos.x, player.pos.z - bill.pos.z);
   SFX.win(); setPrompt('');
-  track('bill-vylecen');
+  track('bill-vylecen'); chapterDone();
 }
 const WARM = new THREE.Color(0xffc070);
 function updateWon(dt) {
@@ -3933,7 +4033,9 @@ const $ = id => document.getElementById(id);
 let msgTimer = 0, lastPrompt = null;
 function showMsg(t, dur = 2) { $('msg').textContent = t; $('msg').style.opacity = '1'; msgTimer = dur; }
 function setPrompt(t) { if (t !== lastPrompt) { $('prompt').textContent = t; lastPrompt = t; } }
-function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
+function showScreen(id) {
+  if (id === 'lose') addProhra();
+  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
 function hud(on) { $('hud').classList.toggle('show', on); }
 // sloty inventáře: [klíč, popisek, má?]
 const SLOTS = CH5 ? [
@@ -4102,6 +4204,8 @@ function updateAtmosphere(dt) {
     d = Math.hypot(player.pos.x - bill.pos.x, player.pos.z - bill.pos.z);
     chase = bill.state === 'chase' && playing;
   }
+  if (chase && !wasChase) stats.honicky++;
+  wasChase = chase;
   const prox = Math.max(0, Math.min(1, 1 - (d - 2) / 12));
   chaseGain.gain.setTargetAtTime(chase ? .22 : 0, actx.currentTime, chase ? .1 : 1.2);
   const intensity = playing ? Math.max(prox, chase ? 1 : 0) : 0;
@@ -4175,6 +4279,7 @@ addEventListener('resize', () => { if (mapOpen) buildMapBase(); });
 // NOVÁ HRA
 // ===================================================================
 function newRun() {
+  resetStats();
   for (const it of [...items]) removeItem(it);
   const spots = [...ITEM_SPOTS].sort(() => Math.random() - .5);
   if (CH5) {
@@ -4346,6 +4451,7 @@ if (CH5) {
     'Granátem musíš odpálit i ocelové dveře.<br><br>' +
     'Když tě bratři chytí, je konec. A pozor, <em>výbuch granátu odhodí i tebe</em>!';
   $('intro').querySelector('.blink').textContent = 'KLIKNI A VSTAŇ';
+  $('creditsEnd').insertBefore($('score'), $('creditsEnd').querySelector('.blink'));   // žebříček až po titulcích
 }
 // výběr z odemčených kapitol
 for (let n = 1; n <= CHAPTERS; n++) {
@@ -4416,6 +4522,7 @@ canvas.addEventListener('mousedown', e => {
 addEventListener('mousedown', skipCutscene);
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
+  if (e.target instanceof HTMLInputElement) return;   // psaní jména do žebříčku
   keys[e.code] = true;
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyG') throwLimca();
@@ -4546,6 +4653,7 @@ let last = performance.now();
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.05, (now - last) / 1000); last = now; time += dt;
+  if (state === 'play' || state === 'note') stats.cas += dt;
   if (CH4 && state === 'play') updateFlight(dt);
   else if (state === 'play' || state === 'note') {
     updatePlayer(dt); updateItems(dt); updateMixer(dt); updateCh2World(dt); updateCh3World(dt); updateFactoryWorld(dt);

@@ -119,6 +119,15 @@ Poslední kapitola: Drzek, Mrzek, granáty a útěk branou, pak titulky. Stejná
 **Trychtýř kapitoly 5:** `kap5-start` → `predmet-granat` → `drzek-porazen` → `dvere-odpaleny` → `mrzek-porazen` → `kap5-utek` → `titulky-dokoukane`.
 **Obtížnost:** `drzek-chytil` + `mrzek-chytil` + `kap5-vybuch` : `kap5-utek`.
 
+## Žebříček (všechny kapitoly)
+Body a jména jsou v D1 žebříčku (`leaderboard/`), sem jde jen to, že se něco stalo.
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `skore-odeslano` | server spočítal body za kapitolu nebo celou hru | při každém dohrání (za každou tabulku) |
+| `rekord-zapsan` | hráč se vešel do top 10 a zapsal jméno | při každém zápisu |
+| `sprosty-zapis` | pokus o sprosté jméno, výsledek byl smazán (text jména se neposílá) | při každém pokusu |
+
 ## UTM konvence
 Odkazy, které sami šíříme:
 

@@ -1,0 +1,9 @@
+name = "mrtvolnybill-zebricek"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+
+# database_id doplní `wrangler d1 create mrtvolnybill` (viz README.md)
+[[d1_databases]]
+binding = "DB"
+database_name = "mrtvolnybill"
+database_id = "DOPLNIT"

@@ -31,6 +31,9 @@ Otevři `index.html` v prohlížeči, nebo spusť `python3 -m http.server` a jdi
 
 Mezi kapitolami běží krátké cutscény v enginu hry (mezerník nebo klik je přeskočí).
 
+## Žebříček
+Během hry se skóre neukazuje. Po dohrání kapitoly se ukáže rozpis bodů (dokončení, rychlost, styl, napoprvé) a top 10. Kdo se vejde, zapíše přezdívku; za sprosté jméno se výsledek smaže. Po kapitole 5 je navíc tabulka **Celá hra** (kapitoly 1–5 za sebou). Server je Cloudflare Worker + D1 v [leaderboard/](leaderboard/README.md), body počítá jen on.
+
 ## Debug režim
 `index.html?debug` (nic se neměří, všechny kapitoly jsou odemčené). Funguje jen lokálně (`localhost`, `127.0.0.1`, soubor z disku); na webu se `?debug` ignoruje a `?kapitola=N` pustí jen kapitolu, kterou si hráč odemkl dohráním té předchozí.
 - **Debug menu** vlevo dole (když není zamčená myš): pro každou kapitolu jde spustit hru, intro, závěrečnou cutscénu, obrazovku výhry i prohry, v kapitole 1 navíc vyléčení Billa. Scéna z jiné kapitoly se otevře jako `?kapitola=N&debug&scena=hra|intro|vyleceni|cutscena|vyhra|prohra` a spustí se prvním klikem.
