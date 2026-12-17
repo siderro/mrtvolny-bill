@@ -114,6 +114,25 @@
   .sbox li.me { background: #3a2a10; color: #ffd060; }
   .sbox.bad { border-color: #a02020; }
   .sbox .sbad { margin-top: 10px; text-align: center; color: #ff5040; font-size: 16px; }
+  .chbtn.tut { border-color: #a08a50; color: #f0e2b0; background: rgba(40,30,10,.7); }
+  .chbtn.tut:hover { background: rgba(80,60,20,.85); }
+  #tutorial { background: linear-gradient(transparent 55%, rgba(0,0,0,.75)); justify-content: flex-end; }
+  #tutClose { position: absolute; top: 16px; right: 16px; font-size: 14px; color: #a59a80; letter-spacing: 2px; padding: 6px 10px; border: 2px solid #3a3328; background: rgba(0,0,0,.55); }
+  .tpanel { width: min(640px, 100%); border: 2px solid #3a3328; background: rgba(8,6,3,.88); padding: 14px 18px 12px; text-align: left; cursor: default; }
+  .tpanel .tstep { font-size: 12px; letter-spacing: 3px; color: #5a5245; }
+  .tpanel h2 { margin: 2px 0 8px; font-size: 26px; color: #e6c46a; font-family: Georgia, "Times New Roman", serif; font-style: italic; letter-spacing: 1px; text-shadow: 2px 2px 0 #000; }
+  .tpanel .tsay { font-size: 17px; line-height: 1.55; color: #cfc4a8; }
+  .tpanel .tsay b { color: #60ffd0; letter-spacing: 2px; font-weight: normal; margin-right: 6px; }
+  .tpanel .tkeys { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .tpanel kbd { font: inherit; font-size: 13px; padding: 3px 8px; border: 2px solid #a08a50; border-bottom-width: 4px; color: #f0e2b0; background: #1a160e; }
+  .tpanel .tnav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
+  .tpanel .tnav span { font-size: 14px; padding: 6px 12px; border: 2px solid #3a3328; color: #b8ad90; cursor: pointer; letter-spacing: 2px; user-select: none; }
+  .tpanel .tnav span:hover { border-color: #a08a50; color: #f0e2b0; }
+  .tpanel .tnav span.off { visibility: hidden; }
+  .tpanel .tnav span.play { border-color: #a08a50; color: #ffd060; }
+  .tpanel .tdots { display: flex; gap: 6px; }
+  .tpanel .tdots i { width: 8px; height: 8px; background: #3a3328; }
+  .tpanel .tdots i.on { background: #e6c46a; }
 </style>
 <script>window.goatcounter = { path: () => location.pathname };</script>
 <script data-goatcounter="https://mrtvolnybill.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
@@ -160,6 +179,7 @@
     Hraj se sluchátky.
   </div>
   <div class="blink">KLIKNI PRO START</div>
+  <div class="chbtn tut" id="tutBtn">? TUTORIÁL: JAK NA TUHLE KAPITOLU</div>
   <div id="chapters"></div>
   <div class="credit">Hru vymyslel a vytvořil <b>Olaf</b></div>
 </div>
@@ -174,6 +194,17 @@
     A hlavně se nenech chytit.
   </div>
   <div class="blink">KLIKNI A VSTUP DO VILY</div>
+</div>
+
+<div class="screen" id="tutorial">
+  <div id="tutClose">✕ ZAVŘÍT [ESC]</div>
+  <div class="tpanel">
+    <div class="tstep" id="tutStep"></div>
+    <h2 id="tutTitle"></h2>
+    <div class="tsay"><b>BILL:</b><span id="tutText"></span></div>
+    <div class="tkeys" id="tutKeys"></div>
+    <div class="tnav"><span id="tutPrev">◀ ZPĚT</span><div class="tdots" id="tutDots"></div><span id="tutNext">DALŠÍ ▶</span></div>
+  </div>
 </div>
 
 <div class="screen" id="pause">
@@ -4453,6 +4484,162 @@ if (CH5) {
   $('intro').querySelector('.blink').textContent = 'KLIKNI A VSTAŇ';
   $('creditsEnd').insertBefore($('score'), $('creditsEnd').querySelector('.blink'));   // žebříček až po titulcích
 }
+// ===================================================================
+// TUTORIÁL: slideshow mechanik kapitoly, provází vyléčený Bill.
+// Pod textem běží živá scéna kapitoly; nepřátelé stojí na místě a předvádějí, o čem se mluví.
+// ===================================================================
+const tut = { i: 0, t: 0, base: 0, p: new THREE.Vector3() };
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+// směr, ze kterého je na cíl vidět i při kývání kamery (zdi stíní)
+function viewAngle(p, dist) {
+  let best = 0, bestScore = -1;
+  for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2;
+    let score = 0;
+    for (const da of [-.4, 0, .4]) for (const f of [.5, 1.15]) if (lineOfSight(p.x, p.z, p.x + Math.sin(a + da) * dist * f, p.z + Math.cos(a + da) * dist * f)) score++;
+    if (score > bestScore) { bestScore = score; best = a; }
+  }
+  return best;
+}
+// postava se dívá do kamery a stojí
+function faceCam(a) { a.speed = 0; a.yaw = Math.atan2(camera.position.x - a.pos.x, camera.position.z - a.pos.z); }
+const nearest = (list, p) => list.reduce((b, x) => !b || x.pos.distanceTo(p) < b.pos.distanceTo(p) ? x : b, null);
+const itemOf = type => items.find(it => it.type === type && it.alive)?.mesh.position.clone().setY(.3);
+const startPos = () => V(PLAYER_START[0] * CELL, 0, PLAYER_START[1] * CELL);
+const actorAt = a => a.pos.clone().setY(1.3);
+
+// slide: { title, text, keys, fp (pohled hráče) | at() (cíl kamery), dist, h, setup(), anim(dt, t) }
+const TUT_SLIDES = CH5 ? [
+  { title: 'Granát', keys: ['E sebrat', 'G / pravé tlačítko hodit'], at: () => itemOf('granat') || startPos().setY(.3), dist: 2.4, h: 1.4,
+    text: 'Granáty leží po továrně, seber je klávesou E. Hodíš je G nebo pravým tlačítkem a za dvě vteřiny bouchnou. Výbuch odhodí i tebe, tak od něj utíkej!' },
+  { title: 'Drzek', keys: [], at: () => actorAt(drzek), dist: 3.2, h: 1.6,
+    setup() { drzek.state = 'taunt'; }, anim(dt) { faceCam(drzek); animateDrzek(dt); },
+    text: 'Drzek je drzý a rychlý. Když tě chytí, je konec. Pořád se ale zastavuje, vyplazuje jazyk a dělá ksichty. Přesně v tu chvíli po něm hoď granát.' },
+  { title: 'Ocelové dveře', keys: [], at: () => factory.door.pos.clone(), dist: 4, h: 1.8,
+    text: 'Za ocelovými dveřmi je kotelna. Klíč se ztratil, takže je musíš odpálit granátem. Hoď ho až ke dveřím a uteč.' },
+  { title: 'Mrzek', keys: [], at: () => actorAt(mrzek).setY(1.8), dist: 4.5, h: 2.2,
+    setup() { mrzek.state = 'windup'; mrzek.stars.visible = false; }, anim(dt) { faceCam(mrzek); animateMrzek(dt); },
+    text: 'V kotelně spí Mrzek. Je obří, znetvořený a pomalý. Když ale zařve, rozběhne se jako býk. Uhni mu z cesty a nech ho narazit do zdi.' },
+  { title: 'Omráčený Mrzek', keys: ['G hodit granát'], at: () => actorAt(mrzek).setY(1.8), dist: 4.5, h: 2.2,
+    setup() { mrzek.state = 'stunned'; mrzek.stars.visible = true; }, anim(dt) { faceCam(mrzek); animateMrzek(dt); },
+    text: 'Po nárazu do zdi je chvíli omráčený a nad hlavou mu létají hvězdičky. Teď! Hoď granát.' },
+  { title: 'Sudy a skříňky', keys: ['E schovat se'], at: () => (barrels[0]?.pos.clone() || startPos()).setY(.8), dist: 3.2, h: 1.6,
+    text: 'Hořlavé sudy taky vybuchují, to se dá využít. Do plechových skříněk se schováš klávesou E. Jen tě bratři nesmí vidět, jak do nich lezeš.' },
+  { title: 'Medailonek a brána', keys: [], at: () => factory.gate.pos.clone(), dist: 5, h: 1.8,
+    text: 'Každý z bratrů upustí půlku medailonku. S oběma půlkami se otevře brána ven. Já tam venku na tebe čekám s limčou. I… C… U.' },
+] : CH4 ? [
+  { title: 'Rogalo letí samo', keys: ['WASD', 'šipky', 'myš'],
+    text: 'Rogalo letí samo, ty jen uhýbáš. Doleva, doprava, nahoru a dolů. Na WASD, šipkách nebo myší, jak ti to sedí.' },
+  { title: 'Halucinace', keys: [],
+    text: 'Ty tmavé potvory s dračími křídly jsou halucinace ze Zrzkovy kletby. Ve tmě uvidíš hlavně žhnoucí oči. Ukazatel nahoře zčervená, když je nějaká blízko.' },
+  { title: 'Zdraví', keys: [],
+    text: 'Každý zásah ti ubere třetinu zdraví a zamotá hlavu. Zdraví se cestou nedoplní. Po třetím zásahu se rogalo zřítí.' },
+  { title: 'Bouřka', keys: ['Esc pauza'],
+    text: 'Vydrž devadesát vteřin. Pak přijde bouřka… a co bude dál, uvidíš sám.' },
+] : CH3 ? [
+  { title: 'Billy', keys: [], at: () => actorAt(billy), dist: 3, h: 1.6,
+    setup() { billy.state = 'listen'; }, anim(dt) { faceCam(billy); animateBilly(dt); },
+    text: 'Tohle je Billy, moje holka. Zrzek proklel i ji: oči má bílé a nevidí vůbec nic. Zato slyší úplně všechno. Nahoře místo oka uvidíš ucho.' },
+  { title: 'Potichu', keys: ['C plížení', 'Shift běh'], fp: true,
+    text: 'Plížení (C) Billy neslyší. Chůze je trochu slyšet a běh (Shift) hodně. Když tě uslyší, jde přímo za zvukem.' },
+  { title: 'Vrzající prkna', keys: [], at: () => { const [k] = CREAKY; if (!k) return startPos().setY(.1); const [c, r] = k.split(',').map(Number); return V(c * CELL, .1, r * CELL); }, dist: 2.2, h: 2.2,
+    text: 'Některá prkna na půdě vrzají. Šlápneš na ně a Billy to hned ví. Dívej se pod nohy a obcházej je.' },
+  { title: 'Plechovka', keys: ['G / pravé tlačítko hodit'], at: () => itemOf('plechovka') || startPos().setY(.3), dist: 2.2, h: 1.3,
+    text: 'Když po tobě Billy jde, hoď plechovku na druhou stranu. Půjde po zvuku a ty zatím utečeš.' },
+  { title: 'Rogalo', keys: ['E použít'], at: () => attic.benchFront.clone().setY(1).add(V(0, 0, CELL)), dist: 3, h: 1.8,
+    text: 'Najdi dřevo, plátno a držadlo a na pracovním stole stluč rogalo. Kladivo dělá rámus, tak se pak radši rychle ztrať.' },
+  { title: 'Kulaté okno', keys: ['E skočit'], at: () => attic.windowPos.clone(), dist: 3.5, h: 1.6,
+    text: 'S rogalem běž ke kulatému oknu na konci půdy a skoč. Dveře dolů se zabouchly, tohle je jediná cesta ven.' },
+] : CH2 ? [
+  { title: 'Zrzek čaroděj', keys: ['mezerník mačkat'], at: () => actorAt(zrzek), dist: 3.2, h: 1.6,
+    setup() { zrzek.state = 'curse'; }, anim(dt) { faceCam(zrzek); animateZrzek(dt); },
+    text: 'Tohle je Zrzek čaroděj, ten mě proklel. Když tě uvidí, začne tě proklínat: zfialoví ti oči a točí se ti hlava. Mačkej rychle mezerník a uteč mu z dohledu, nejlíp do skříně.' },
+  { title: 'Mapa sklepa', keys: ['M mapa'], fp: true,
+    text: 'Sklep je bludiště. Nakreslil jsem ti mapu, otevřeš ji klávesou M. Ta červená šipka jsi ty.' },
+  { title: 'Klíč od kotce', keys: ['E použít'], at: () => benches[0]?.clone() || startPos().setY(1), dist: 3, h: 1.7,
+    text: 'Zrzek zlomil klíč od kotce na dvě půlky a schoval je po sklepě. Najdi obě půlky a lepidlo a na ponku je slep.' },
+  { title: 'Pes', keys: ['G / pravé tlačítko hodit kost'], at: () => actorAt(dog).setY(.8), dist: 3.4, h: 1.5,
+    setup() { dog.state = 'caged'; }, anim(dt) { faceCam(dog); animateDog(dt); },
+    text: 'V kotci je divoký bílý ovčák. Kouše všechno, co se hýbe, a nejvíc nesnáší zrzky. Bez kosti ho nepouštěj! Hozenou kostí ho taky odlákáš.' },
+  { title: 'Pusť psa', keys: ['E odemknout', 'E schovat se'], at: () => kennelDoor.pos.clone(), dist: 3.4, h: 1.6,
+    text: 'Se slepeným klíčem a kostí odemkni kotec. Pes bude chroupat kost a ty rychle zalez do skříně a nevylézej. Zbytek za tebe udělá pes.' },
+  { title: 'Nightmare', keys: ['N nightmare'], fp: true,
+    text: 'Pro odvážné: klávesou N zapneš Nightmare, děsivější verzi sklepa. Já bych to nedělal.' },
+] : [
+  { title: 'Jak se hýbat', keys: ['WASD pohyb', 'myš rozhlížení', 'Shift běh', 'C plížení'], fp: true,
+    text: 'I… C… U. Ahoj, já jsem Bill. Chodíš na WASD a rozhlížíš se myší. Shift je běh, jenže dupeš a já to slyším. S C se plížíš, pomalu, ale potichu.' },
+  { title: 'Drahokam', keys: [], at: () => actorAt(bill).setY(1.7), dist: 3, h: 1.7,
+    setup() { bill.state = 'patrol'; },
+    anim(dt, t) { faceCam(bill); bill.state = ['patrol', 'investigate', 'chase'][Math.floor(t / 2.2) % 3]; setGemColor(GEM_COLORS[bill.state]); animateBill(dt); },
+    text: 'Oči mám zašité, koukám drahokamem na klobouku. Kam svítí, tam vidím. Tyrkysový: hlídám. Žlutý: něco jsem zaslechl. Rudý: vidím tě a běžím! Oko nahoře na obrazovce ukazuje, jak moc o tobě vím.' },
+  { title: 'Skříň', keys: ['E schovat se', 'E vylézt'], at: () => nearest(wardrobes, startPos())?.pos.clone() || startPos(), dist: 3, h: 1.6,
+    text: 'Když jdu po tobě, zalez do skříně. Ale nesmím tě vidět, jak do ní lezeš, to bych tě vytáhl.' },
+  { title: 'Limča', keys: ['G / pravé tlačítko hodit'], at: () => actorAt(bill).setY(1.1), dist: 2.8, h: 1.5,
+    setup() { Object.assign(bill, { state: 'limca', phase: 'drink', sit: 1 }); bill.bottle.visible = true; setGemColor(GEM_COLORS.limca); },
+    anim(dt) { faceCam(bill); animateBill(dt); },
+    text: 'Limču miluju. Hoď mi ji a já si sednu a piju a piju. Zatímco piju, drahokam zhasne a nevidím vůbec nic.' },
+  { title: 'Lék', keys: ['E položit'], at: () => mixer.pos.clone(), dist: 2.6, h: 1.7,
+    text: 'Najdi šumák, limču a tatarku. Polož je na mixér v kuchyni a počkej, až to umixuje. Hotový lék mi podej, nejlíp když zrovna piju limču.' },
+  { title: 'Baterka a vzkazy', keys: ['F baterka', 'E číst', 'Esc pauza'], at: () => notes[0]?.pos.clone().setY(.2) || startPos(), dist: 1.8, h: 1.5,
+    text: 'Baterku zapneš klávesou F, jenže mě světlo láká. Po vile jsou vzkazy, čti je, radí. A hraj se sluchátky: uslyšíš mě dřív, než mě uvidíš.' },
+];
+
+function openTutorial() {
+  initAudio(); newRun();
+  state = 'tutorial'; hud(false); showScreen('tutorial');
+  trackOnce('tutorial-kap' + CHAPTER, 'tutorial-kap' + CHAPTER);
+  whisper('I... see... you.');
+  showSlide(0);
+}
+function showSlide(i) {
+  tut.i = Math.max(0, Math.min(TUT_SLIDES.length - 1, i)); tut.t = 0;
+  const s = TUT_SLIDES[tut.i], last = tut.i === TUT_SLIDES.length - 1;
+  if (!CH4) {
+    newRun();   // postavy zpátky na start, aby předchozí slide nezůstal ve scéně
+    s.setup?.();
+    tut.p.copy(s.fp ? startPos() : s.at());
+    tut.base = viewAngle(tut.p, s.fp ? 6 : s.dist);
+  }
+  $('tutStep').textContent = `KAPITOLA ${CHAPTER} · ${tut.i + 1} / ${TUT_SLIDES.length}`;
+  $('tutTitle').textContent = s.title;
+  $('tutText').textContent = s.text;
+  $('tutKeys').innerHTML = s.keys.map(k => `<kbd>${k}</kbd>`).join('');
+  $('tutDots').innerHTML = TUT_SLIDES.map((_, k) => `<i class="${k === tut.i ? 'on' : ''}"></i>`).join('');
+  $('tutPrev').classList.toggle('off', tut.i === 0);
+  $('tutNext').textContent = last ? 'HRÁT ▶' : 'DALŠÍ ▶';
+  $('tutNext').classList.toggle('play', last);
+  if (last) trackOnce(`tutorial-kap${CHAPTER}-konec`, `tutorial-kap${CHAPTER}-konec`);
+}
+function closeTutorial(play) {
+  newRun();
+  if (!CH4) setGemColor(GEM_COLORS.patrol);
+  if (play) { state = 'intro'; showScreen('intro'); }
+  else { state = 'title'; showScreen('title'); }
+}
+function tutorialNext() { if (tut.i === TUT_SLIDES.length - 1) closeTutorial(true); else showSlide(tut.i + 1); }
+function updateTutorial(dt) {
+  tut.t += dt;
+  if (CH4) return updateFlight(dt, true);
+  const s = TUT_SLIDES[tut.i], t = tut.t;
+  if (s.fp) {
+    camera.position.set(tut.p.x, 1.6, tut.p.z);
+    camera.rotation.set(0, tut.base + Math.PI + Math.sin(t * .3) * .6, 0);
+  } else {
+    const a = tut.base + Math.sin(t * .35) * .35;
+    const x = tut.p.x + Math.sin(a) * s.dist, z = tut.p.z + Math.cos(a) * s.dist;
+    camera.position.set(x, ATTIC ? Math.min(s.h, roofY(z) - .4) : s.h, z);
+    camera.lookAt(tut.p.x, tut.p.y - .12 * s.dist, tut.p.z);   // cíl výš v obraze, dole je panel s textem
+  }
+  s.anim?.(dt, t);
+  updateCh2World(dt); updateCh3World(dt); updateFactoryWorld(dt);
+}
+$('tutBtn').addEventListener('click', e => { e.stopPropagation(); openTutorial(); });
+$('tutorial').addEventListener('click', () => { if (state === 'tutorial') tutorialNext(); });
+$('tutPrev').addEventListener('click', e => { e.stopPropagation(); showSlide(tut.i - 1); });
+$('tutNext').addEventListener('click', e => { e.stopPropagation(); tutorialNext(); });
+$('tutClose').addEventListener('click', e => { e.stopPropagation(); closeTutorial(false); });
+for (const el of [$('tutorial').querySelector('.tpanel')]) el.addEventListener('click', e => { if (e.target === el) e.stopPropagation(); });
+
 // výběr z odemčených kapitol
 for (let n = 1; n <= CHAPTERS; n++) {
   if (n === CHAPTER || !isUnlocked(n)) continue;
@@ -4523,6 +4710,12 @@ addEventListener('mousedown', skipCutscene);
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;   // psaní jména do žebříčku
+  if (state === 'tutorial') {
+    if (['ArrowRight', 'Space', 'Enter'].includes(e.code)) tutorialNext();
+    else if (e.code === 'ArrowLeft') showSlide(tut.i - 1);
+    else if (e.code === 'Escape') closeTutorial(false);
+    return;
+  }
   keys[e.code] = true;
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyG') throwLimca();
@@ -4558,11 +4751,12 @@ addEventListener('keydown', e => {
 // DEBUG MENU (?debug): přehrání kapitol, cutscén a předělových obrazovek
 // Scéna z jiné kapitoly se otevře přes ?kapitola=N&debug&scena=… a spustí se prvním klikem.
 // ===================================================================
-const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let', 'cutscéna: blesk', 'cutscéna: útěk'), vyhra: 'výhra', prohra: 'prohra' };
+const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', tutorial: 'tutoriál', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let', 'cutscéna: blesk', 'cutscéna: útěk'), vyhra: 'výhra', prohra: 'prohra' };
 const DEBUG_ONLY_CH = { vyleceni: 1 };   // scény, které má jen jedna kapitola
 function debugScene(name) {
   if (cut) return;   // cutscénu nejdřív nech doběhnout nebo ji přeskoč
   if (DEBUG_ONLY_CH[name] && DEBUG_ONLY_CH[name] !== CHAPTER) name = 'hra';
+  if (name === 'tutorial') return openTutorial();
   initAudio(); newRun(); state = 'play'; showScreen(null); hud(true);
   if (name === 'hra') lock();
   else if (name === 'intro') { state = 'intro'; hud(false); showScreen('intro'); }
@@ -4668,6 +4862,7 @@ function loop(now) {
     updatePlayer(dt); updateWon(dt); updateItems(dt);
     if (CH2) { animateZrzek(dt); animateDog(dt); setPrompt(''); }
   }
+  else if (state === 'tutorial') updateTutorial(dt);
   else if (CH4 && (state === 'title' || state === 'intro')) updateFlight(dt, true);
   else if (state === 'title' || state === 'intro') {
     player.yaw = Math.sin(time * .15) * .6;

@@ -119,6 +119,13 @@ Poslední kapitola: Drzek, Mrzek, granáty a útěk branou, pak titulky. Stejná
 **Trychtýř kapitoly 5:** `kap5-start` → `predmet-granat` → `drzek-porazen` → `dvere-odpaleny` → `mrzek-porazen` → `kap5-utek` → `titulky-dokoukane`.
 **Obtížnost:** `drzek-chytil` + `mrzek-chytil` + `kap5-vybuch` : `kap5-utek`.
 
+## Tutoriál (všechny kapitoly)
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `tutorial-kap1` … `tutorial-kap5` | otevření tutoriálu dané kapitoly | 1× za relaci |
+| `tutorial-kap1-konec` … `tutorial-kap5-konec` | hráč došel na poslední slide | 1× za relaci |
+
 ## Žebříček (všechny kapitoly)
 Body a jména jsou v D1 žebříčku (`leaderboard/`), sem jde jen to, že se něco stalo.
 
