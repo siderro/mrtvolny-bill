@@ -85,13 +85,28 @@ Let na rogalu mezi halucinacemi, na konci uhodí blesk. Stejná stránka s param
 |---|---|---|
 | `kap4-pokracovat` | klik na obrazovce výhry kapitoly 3 (přechod do letu) | 1× za relaci |
 | `kap4-start` | klik „Leť“ | 1× za relaci |
-| `kap4-pad` | prohra: třetí zásah halucinací vyčerpá pruh zdraví, rogalo se zřítí | při každé prohře |
+| `kap4-pad` | třetí zásah halucinací vyčerpá pruh zdraví, rogalo se zřítí do lesa (od 20. 12. 2026 to není prohra, pokračuje se kapitolou 4½) | při každém pádu |
 | `kap4-blesk` | dokončení: vydržel 90 s, uhodil blesk | při každém dokončení |
 | `cutscena-blesk-preskocena`, `cutscena-pad-preskocena` | hráč přeskočil blesk / pád | při každém přeskočení |
 | `kap4-nova-hra` | restart kapitoly 4 po prohře (z dokončení se pokračuje do kapitoly 5) | 1× za relaci |
 
 **Trychtýř kapitoly 4:** `kap4-start` → `kap4-blesk`.
 **Obtížnost:** `kap4-pad` : `kap4-blesk`.
+
+### Kapitola 4½ (Les, `?kapitola=4.5`)
+Sem se padá z rogala, ve výběru kapitol není. Pro skóre a odemykání je to kapitola 4 (stejný tutoriál `tutorial-kap4`, prohry v `mb:prohry4`).
+Bez pádu (`sessionStorage` `mb:les`) se adresa otevře jako kapitola 4.
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `kap45-start` | klik „Utíkej“ | 1× za relaci |
+| `medved-chytil`, `vlk-chytil`, `kanec-chytil` | prohra: chytil tě Medřich Bedřich / Arnošt / Krnec | při každé prohře |
+| `kap45-zpet-na-let` | klik na obrazovce prohry, návrat na rogalo (kapitola 4) | 1× za relaci |
+| `kap45-tovarna` | doběhl k továrně | při každém doběhnutí |
+| `cutscena-tovarna-preskocena` | hráč přeskočil příchod k továrně | při každém přeskočení |
+
+**Trychtýř lesa:** `kap4-pad` → `kap45-start` → `kap45-tovarna` → `kap5-pokracovat`.
+**Obtížnost:** `medved-chytil` + `vlk-chytil` + `kanec-chytil` : `kap45-tovarna`.
 
 ### Kapitola 5 (Továrna, `?kapitola=5`, level vymyslel Diviš)
 Poslední kapitola: Drzek, Mrzek, granáty a útěk branou, pak titulky. Stejná stránka s parametrem `?kapitola=5`, zobrazení se počítá do `/`.
@@ -118,6 +133,12 @@ Poslední kapitola: Drzek, Mrzek, granáty a útěk branou, pak titulky. Stejná
 
 **Trychtýř kapitoly 5:** `kap5-start` → `predmet-granat` → `drzek-porazen` → `dvere-odpaleny` → `mrzek-porazen` → `kap5-utek` → `titulky-dokoukane`.
 **Obtížnost:** `drzek-chytil` + `mrzek-chytil` + `kap5-vybuch` : `kap5-utek`.
+
+## Duch Billa (kapitoly 2–5)
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `lekacka` | první lekačka od ducha Billa (výkřik) | 1× za relaci |
 
 ## Tutoriál (všechny kapitoly)
 

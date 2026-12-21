@@ -274,10 +274,15 @@ const CHAPTERS = 5;
 const WANTED = Math.min(CHAPTERS, Math.max(1, parseInt(PARAMS.get('kapitola'), 10) || 1));
 const CHAPTER = isUnlocked(WANTED) ? WANTED : 1;
 if (CHAPTER !== WANTED) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* adresa zůstane */ } }
-const CH2 = CHAPTER === 2, CH3 = CHAPTER === 3, CH4 = CHAPTER === 4, CH5 = CHAPTER === 5;
+// Kapitola 4½ (les): sem se padá z rogala, ve výběru kapitol není. Pro skóre a odemykání je to pořád kapitola 4.
+// Přímo z adresy jde otevřít jen po pádu (nebo v debugu).
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+const ssSet = (k, v) => { try { if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { /* bez úložiště */ } };
+const CH45 = CHAPTER === 4 && PARAMS.get('kapitola') === '4.5' && (DEBUG || ssGet('mb:les') === '1');
+const CH2 = CHAPTER === 2, CH3 = CHAPTER === 3, CH4 = CHAPTER === 4 && !CH45, CH5 = CHAPTER === 5;
 const ATTIC = CH3 || CH4;   // kapitola 4 začíná u kulatého okna půdy, staví se stejná vila
-// hodnota podle kapitoly; kapitola 4 bez vlastní hodnoty přebírá tu z kapitoly 3
-const byCh = (a, b, c, d, e) => CH5 ? e : CH4 ? (d === undefined ? c : d) : CH3 ? c : CH2 ? b : a;
+// hodnota podle kapitoly; kapitola 4 bez vlastní hodnoty přebírá tu z kapitoly 3, les (f) tu z kapitoly 1
+const byCh = (a, b, c, d, e, f) => CH45 ? (f === undefined ? a : f) : CH5 ? e : CH4 ? (d === undefined ? c : d) : CH3 ? c : CH2 ? b : a;
 const chapterUrl = (n, extra = '') => '?' + [n > 1 ? 'kapitola=' + n : '', DEBUG ? 'debug' : '', extra].filter(Boolean).join('&');
 const CHAPTER_NAMES = ['', 'MRTVOLNÝ BILL', 'ZRZEK ČARODĚJ', 'PŮDA', 'HALUCINACE', 'TOVÁRNA'];
 function isUnlocked(n) {
@@ -324,6 +329,8 @@ function chapterDone() {
   stats.done = true;
   const s = { cas: Math.round(stats.cas * 10) / 10, prohry: getProhry() };
   if (CH4) Object.assign(s, { zasahy: stats.zasahy, zdravi: Math.round(player.inv.health * 1000) / 1000 });
+  // les: kapitola 4 dohraná oklikou, čas letu + lesa, rogalo spadlo po třech zásazích
+  else if (CH45) Object.assign(s, { cas: Math.round((stats.cas + (+ssGet('mb:let') || 0)) * 10) / 10, zasahy: 3, zdravi: 0 });
   else s.honicky = stats.honicky;
   try { sessionStorage.removeItem(PROHRY_KEY); } catch (e) { /* bez úložiště */ }
   // celá hra se počítá, jen když jdou kapitoly za sebou od první
@@ -494,11 +501,44 @@ const MAP5 = [
   '#K..............1..K#.........xx......K#',
   '########################################',
 ];
-const MAP = byCh(MAP1, MAP2, MAP3, undefined, MAP5);
+// Les (kapitola 4½): generuje se ze semínka, ať je pokaždé stejný.
+// # okraj z hustých stromů  j strom  o křoví (schová)  h padlý kmen  , stezka  3 medvěd  4 kanec  5 vlk
+// Klikatá stezka vede od pádu (P) na západě k továrně za východním okrajem.
+const MAP45 = CH45 ? (function forestMap() {
+  const FW = 64, FH = 22, rnd = mulberry32(4545);
+  const g = Array.from({ length: FH }, (_, r) => Array.from({ length: FW }, (_, c) => r === 0 || c === 0 || r === FH - 1 || c === FW - 1 ? '#' : '.'));
+  for (let r = 1; r < FH - 1; r++) for (let c = 1; c < FW - 1; c++) {
+    const x = rnd();
+    g[r][c] = x < .2 ? 'j' : x < .29 ? 'o' : x < .31 ? 'h' : '.';
+  }
+  const clear = (c0, r0, rad, ch = '.') => {
+    for (let r = r0 - rad; r <= r0 + rad; r++) for (let c = c0 - rad; c <= c0 + rad; c++)
+      if (r > 0 && c > 0 && r < FH - 1 && c < FW - 1 && Math.hypot(c - c0, r - r0) <= rad + .3 && g[r][c] !== ',') g[r][c] = ch;
+  };
+  // stezka dvě buňky široká; při posunu o řádek se obě poloviny překrývají, takže je vždy průchozí
+  const rows = [];
+  let row = FH / 2 | 0;
+  for (let c = 1; c < FW; c++) {
+    if (c > 4 && c < FW - 4 && rnd() < .3) row = Math.max(3, Math.min(FH - 5, row + (rnd() < .5 ? -1 : 1)));
+    g[row][c] = g[row + 1][c] = ',';
+    rows[c] = row;
+  }
+  for (let k = 0; k < 7; k++) clear(8 + k * 8, 2 + (rnd() * (FH - 4) | 0), 2);   // mýtiny
+  clear(3, rows[3], 2); g[rows[3]][2] = 'P';
+  // zvířata: každé hlídá svůj úsek stezky, aby na tebe nevyběhla všechna najednou
+  for (const [c, ch] of [[18, '3'], [34, '4'], [50, '5']]) {
+    const r = rows[c] > FH / 2 ? rows[c] - 4 : rows[c] + 5;
+    clear(c, r, 1);
+    for (let rr = Math.min(r, rows[c]); rr <= Math.max(r, rows[c] + 1); rr++) if (g[rr][c] !== ',') g[rr][c] = '.';   // pěšinka k doupěti
+    g[r][c] = ch;
+  }
+  return g.map(r => r.join(''));
+})() : null;
+const MAP = byCh(MAP1, MAP2, MAP3, undefined, MAP5, MAP45);
 const H = MAP.length, W = MAP[0].length;
 const CELL = 2.5, WALL_H = CH5 ? 4.5 : 3.0;   // továrna má vysoký strop
-const SOLID = new Set('#cMTbBKStpFRxWgOCAYLQUXE');
-const SIGHT_BLOCK = new Set('#bKRpQXE');
+const SOLID = new Set('#cMTbBKStpFRxWgOCAYLQUXEjh');
+const SIGHT_BLOCK = new Set('#bKRpQXEjo');
 const openCells = new Set();     // "c,r" průchozí navzdory mapě (otevřený kotec)
 
 const cellAt = (c, r) => (r < 0 || r >= H || c < 0 || c >= W) ? '#' : MAP[r][c];
@@ -538,6 +578,7 @@ const ITEM_SPOTS = [];
 const NOTE_SPOTS = [];
 let PLAYER_START = [15, 21], ZRZEK_START = [7, 6], DOG_START = [35, 4];
 let DRZEK_START = [16, 18], MRZEK_START = [29, 8];
+const BEAST_STARTS = {};
 for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
   const ch = MAP[r][c];
   if (ch === 'i') ITEM_SPOTS.push([c, r]);
@@ -548,7 +589,10 @@ for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
   if (ch === 'v') CREAKY.add(c + ',' + r);
   if (ch === '1') DRZEK_START = [c, r];
   if (ch === '2') MRZEK_START = [c, r];
+  if ('345'.includes(ch)) BEAST_STARTS[ch] = [c, r];
 }
+// les: řádek, kde stezka vychází z lesa k továrně
+const FOREST_EXIT_R = CH45 ? MAP.findIndex(row => row[W - 1] === ',') + .5 : 0;
 // kapitola 5: druhá hala (kotelna) začíná za ocelovými dveřmi
 const DOOR_C = 20;
 const GRENADE_SPOTS = [ITEM_SPOTS.filter(([c]) => c < DOOR_C), ITEM_SPOTS.filter(([c]) => c > DOOR_C)];
@@ -562,6 +606,7 @@ const FRIDGE_SPOT = [22, 17];
 const BILL_START = [27, 3];
 
 function floorType(c, r) {
+  if (CH45) return MAP[r][c] === ',' ? 'path' : 'forest';
   if (ATTIC) return 'plank';
   if (CH5) return 'concrete';
   if (CH2) return c <= 13 && r <= 9 ? 'wood' : 'concrete';
@@ -583,8 +628,8 @@ const RES_SCALE = 0.38;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
-const FOG_DENSITY = byCh(0.06, 0.07, 0.06, undefined, 0.05);
-const FOG_COLOR = byCh(0x030303, 0x07030a, 0x040507, undefined, 0x060504);
+const FOG_DENSITY = byCh(0.06, 0.07, 0.06, undefined, 0.05, 0.055);
+const FOG_COLOR = byCh(0x030303, 0x07030a, 0x040507, undefined, 0x060504, 0x05070b);
 scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
 
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 70);
@@ -599,7 +644,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const HEMI_COLOR = byCh(0x3a4458, 0x3a2458, 0x2c3446, undefined, 0x40404a), HEMI_INT = byCh(1.4, 1.2, 1.1, undefined, 1.2);
+const HEMI_COLOR = byCh(0x3a4458, 0x3a2458, 0x2c3446, undefined, 0x40404a, 0x4a5a78), HEMI_INT = byCh(1.4, 1.2, 1.1, undefined, 1.2, 1.8);
 const hemi = new THREE.HemisphereLight(HEMI_COLOR, CH2 ? 0x160a1c : 0x1c120a, HEMI_INT);
 scene.add(hemi);
 
@@ -887,6 +932,31 @@ if (ATTIC) {
   });
 }
 
+// Kapitola 4½: les (mech a jehličí, rozbahněná stezka, kůra)
+if (CH45) {
+  Object.assign(TEX, {
+    forest: canvasTex(64, 64, (g, w, h) => {
+      g.fillStyle = '#2a3a1c'; g.fillRect(0, 0, w, h);
+      speckle(g, w, h, 500, ['#34462a', '#1a2612', '#44422a', '#3a4c2a', '#5a4630'], 2);
+      stains(g, w, h, 4, 'rgba(0,0,0,.45)');
+    }),
+    path: canvasTex(64, 64, (g, w, h) => {
+      g.fillStyle = '#5a4630'; g.fillRect(0, 0, w, h);
+      speckle(g, w, h, 400, ['#6a5438', '#3e3020', '#7a6446', '#2e2416'], 2);
+      stains(g, w, h, 5, 'rgba(20,14,8,.6)');
+    }),
+    bark: canvasTex(32, 64, (g, w, h) => {
+      g.fillStyle = '#241a12'; g.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 3) { g.fillStyle = `rgba(0,0,0,${.2 + trnd() * .4})`; g.fillRect(x, 0, 1 + (trnd() * 2 | 0), h); }
+      speckle(g, w, h, 60, ['#3a2a1c', '#140e08'], 1);
+    }),
+  });
+  Object.assign(MAT, {
+    forest: lam({ map: TEX.forest }), path: lam({ map: TEX.path }), bark: lam({ map: TEX.bark }),
+    needles: lam({ color: 0x1a3420 }), needles2: lam({ color: 0x224028 }), bush: lam({ color: 0x2a4a24 }),
+  });
+}
+
 // Kapitola 5: továrna (cihly s plechovým soklem, pásy, výstražné pruhy, plechové skříňky)
 if (CH5) {
   const stripes = (g, x, y, w, h, step = 8) => {
@@ -973,6 +1043,7 @@ function hideWall(c, r) {
 }
 
 (function buildWalls() {
+  if (CH45) return;   // v lese jsou místo zdí stromy (buildForest)
   const normal = [], cellar = [];
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
     if (MAP[r][c] !== '#') continue;
@@ -992,7 +1063,7 @@ function hideWall(c, r) {
 })();
 
 (function buildFloors() {
-  const groups = { wood: [], tile: [], concrete: [], plank: [] };
+  const groups = { wood: [], tile: [], concrete: [], plank: [], forest: [], path: [] };
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) if (MAP[r][c] !== '#') groups[floorType(c, r)].push([c, r]);
   const geo = new THREE.PlaneGeometry(CELL, CELL); geo.rotateX(-Math.PI / 2);
   for (const k in groups) {
@@ -1001,7 +1072,7 @@ function hideWall(c, r) {
     groups[k].forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, 0, r * CELL); im.setMatrixAt(i, tmpM); });
     im.receiveShadow = true; scene.add(im);
   }
-  if (ATTIC) return;   // půda má místo stropu šikmou střechu (buildAttic)
+  if (ATTIC || CH45) return;   // půda má místo stropu šikmou střechu (buildAttic), les nebe
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W * CELL, H * CELL), MAT.ceiling);
   ceil.rotation.x = Math.PI / 2; ceil.position.set((W - 1) * CELL / 2, WALL_H, (H - 1) * CELL / 2); scene.add(ceil);
 })();
@@ -1156,6 +1227,7 @@ const presses = [], beltBoxes = [], barrels = [];
   }
   if (ATTIC) return buildAttic();
   if (CH5) return buildFactory();
+  if (CH45) return;
   if (CH2) {
     const g1 = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshLambertMaterial({ map: TEX.graffitiZ, transparent: true }));
     g1.position.set(10 * CELL, 1.7, 10 * CELL + CELL / 2 + .01); scene.add(g1);
@@ -1394,6 +1466,8 @@ if (CH5) {
 } else if (ATTIC) {
   // pár slabých žárovek na vazných trámech, zbytek je tma
   addLamp(8, 5, 0xffb070, 3, 7); addLamp(20, 5, 0xffa060, 3, 7); addLamp(29, 5, 0xffb070, 2.5, 7);
+} else if (CH45) {
+  // v lese žádné lampy: baterka, blesky a světla továrny
 } else if (CH2) {
   // ve sklepě svítí jen fialová světla
   addLamp(7, 5, 0xb040ff, 8); addLamp(21, 5, 0x8a40ff, 6); addLamp(36, 7.5, 0xa030ff, 7); addLamp(22, 11.5, 0x9050ff, 6);
@@ -1506,7 +1580,7 @@ function initAudio() {
   const amg = actx.createGain(); amg.gain.value = .5; amo.connect(amg); amg.connect(am.gain);
   co.connect(cf); cf.connect(am); am.connect(chaseGain); co.start(); amo.start();
   const c2 = actx.createOscillator(); c2.type = 'sawtooth'; c2.frequency.value = 466; const c2g = actx.createGain(); c2g.gain.value = .05; c2.connect(c2g); c2g.connect(chaseGain); c2.start();
-  if (ATTIC) {
+  if (ATTIC || CH45) {
     // déšť: šumění venku a dunění kapek do střechy
     rainGain = actx.createGain(); rainGain.gain.value = .05; rainGain.connect(master);
     const rn = noiseSrc(), hp = actx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800; rn.connect(hp); hp.connect(rainGain); rn.start();
@@ -1700,7 +1774,7 @@ const ITEM_NAMES = {
   granat: 'granát', medail1: 'půlku medailonku', medail2: 'půlku medailonku',
 };
 if (CH2) ITEM_TEX.lepidlo = labelTex('LEPIDLO', '#f0f0f0', '#c01010', 64, 32, 11);
-const THROWABLE = byCh('limca', 'kost', 'plechovka', undefined, 'granat');
+const THROWABLE = byCh('limca', 'kost', 'plechovka', undefined, 'granat', null);   // v lese se nic nehází
 const FUSE = 2.1, BLAST_R = 3.4, BLAST_R_PLAYER = 3.0;   // granát: doutná 2,1 s, zabije padoucha do 3,4 m, hráče zraní do 3 m
 
 function makeItemMesh(type) {
@@ -1912,6 +1986,7 @@ function billInvestigate(p) {
 }
 function makeNoise(p, radius) {
   if (CH5) return factoryHear(p, radius);
+  if (CH45) return forestHear(p, radius);
   if (CH3) return billyHear(p, radius);
   if (CH2) return zrzekHear(p, radius);
   if (bill.state === 'limca' || bill.state === 'cured' || state !== 'play') return;
@@ -3193,13 +3268,446 @@ function endCredits() {
 }
 
 // ===================================================================
+// KAPITOLA 4½: LES (Medřich Bedřich, Arnošt a Krnec)
+// Rogalo spadlo do lesa. Doběhni po stezce k továrně na východě, než tě dostanou zvířata.
+// Medřich Bedřich (medvěd) je pomalý, ale slyší každou prasklou větvičku. Než vyrazí, postaví se na zadní a zařve.
+// Arnošt (vlk) má nejlepší oči. Krouží kolem tebe, zavyje a skočí: uskoč stranou.
+// Krnec (kanec) se rozbíhá v přímce jako býk. Po nárazu do stromu je chvíli omráčený.
+// Křoví schová, jen tě v něm nesmí vidět zalézt. Chycení = zpátky na rogalo, továrna = kapitola 5.
+// ===================================================================
+let forest = null;   // { rain, pos, chimneyLamp, gateLight, boltT, bolt }
+function buildForest() {
+  scene.background.setHex(FOG_COLOR);
+  const rnd = mulberry32(77), trees = [], bushes = [], logs = [];
+  const open = ch => ch !== '#' && ch !== 'j';
+  for (let r = -2; r < H + 2; r++) for (let c = -2; c < W; c++) {
+    const ch = cellAt(c, r);
+    if (ch === 'j') trees.push([c, r]);
+    else if (ch === 'o') bushes.push([c, r]);
+    else if (ch === 'h') logs.push([c, r]);
+    else if (ch === '#') {
+      // okraj je hustý les, stačí stromy kousek od průchozích míst (dál je mlha)
+      let near = false;
+      for (let dr = -2; dr <= 2 && !near; dr++) for (let dc = -2; dc <= 2; dc++) if (open(cellAt(c + dc, r + dr))) { near = true; break; }
+      if (near) trees.push([c, r]);
+    }
+  }
+  const trunkGeo = new THREE.CylinderGeometry(.16, .26, 1, 6); trunkGeo.translate(0, .5, 0);
+  const coneGeo = new THREE.ConeGeometry(1, 1, 7); coneGeo.translate(0, .5, 0);
+  const trunks = new THREE.InstancedMesh(trunkGeo, MAT.bark, trees.length);
+  const low = new THREE.InstancedMesh(coneGeo, MAT.needles, trees.length), high = new THREE.InstancedMesh(coneGeo, MAT.needles2, trees.length);
+  const q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
+  trees.forEach(([c, r], i) => {
+    const x = c * CELL + (rnd() - .5) * 1.1, z = r * CELL + (rnd() - .5) * 1.1, h = 6 + rnd() * 5, w = 1.2 + rnd() * .7;
+    q.setFromAxisAngle(p.set(0, 1, 0), rnd() * 6);
+    trunks.setMatrixAt(i, tmpM.compose(p.set(x, 0, z), q, sc.set(1, h, 1)));
+    low.setMatrixAt(i, tmpM.compose(p.set(x, h * .22, z), q, sc.set(w, h * .55, w)));
+    high.setMatrixAt(i, tmpM.compose(p.set(x, h * .5, z), q, sc.set(w * .7, h * .55, w * .7)));
+  });
+  scene.add(trunks, low, high);
+  const bushGeo = new THREE.IcosahedronGeometry(1, 0);
+  const bm = new THREE.InstancedMesh(bushGeo, MAT.bush, bushes.length * 3);
+  bushes.forEach(([c, r], i) => {
+    for (let k = 0; k < 3; k++) {
+      const s = .65 + rnd() * .45;
+      bm.setMatrixAt(i * 3 + k, tmpM.compose(p.set(c * CELL + (rnd() - .5) * 1.4, s * .55, r * CELL + (rnd() - .5) * 1.4), q.setFromAxisAngle(sc.set(0, 1, 0), rnd() * 6), sc.set(s * 1.2, s * .9, s * 1.2)));
+    }
+  });
+  scene.add(bm);
+  const logGeo = new THREE.CylinderGeometry(.38, .42, CELL + .4, 8); logGeo.rotateZ(Math.PI / 2);
+  for (const [c, r] of logs) addMesh(logGeo, MAT.bark, c * CELL, .38, r * CELL, { ry: (rnd() - .5) * 1.2 });
+  // zem kolem mapy, ať pod stromy na okraji není prázdno
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(W * CELL + 80, H * CELL + 80), MAT.forest);
+  ground.rotation.x = -Math.PI / 2; ground.position.set((W - 1) * CELL / 2, -.02, (H - 1) * CELL / 2); scene.add(ground);
+  TEX.forest.wrapS = TEX.forest.wrapT = THREE.RepeatWrapping;
+  // továrna za východním okrajem: tmavá hala, svítící okna a vrata, komín s rudým světlem (prosvítá mlhou)
+  const fz = FOREST_EXIT_R * CELL, x0 = (W - .5) * CELL + 1.5;
+  const wallM = lam({ color: 0x1c1814 });
+  addMesh(box(18, 11, 46), wallM, x0 + 9, 5.5, fz);
+  addMesh(box(18.4, .6, 46.4), MAT.black, x0 + 9, 11.2, fz);
+  const glow = new THREE.MeshBasicMaterial({ color: 0xffa040, fog: false }), dim = new THREE.MeshBasicMaterial({ color: 0x5a3010, fog: false });
+  for (let k = -5; k <= 5; k++) for (const y of [4.5, 8]) {
+    if (Math.abs(k) < 1 && y < 5) continue;
+    const m = addMesh(box(.1, 1.4, 2.2), rnd() < .45 ? glow : dim, x0 - .02, y, fz + k * 4);
+    m.receiveShadow = false;
+  }
+  addMesh(box(.1, 3.4, 4.2), glow, x0 - .03, 1.7, fz);   // otevřená vrata
+  const gateLight = new THREE.PointLight(0xffa050, 40, 16, 1.4); gateLight.position.set(x0 - 2, 2.5, fz); scene.add(gateLight);
+  addMesh(new THREE.CylinderGeometry(1, 1.3, 24, 10), wallM, x0 + 12, 12, fz - 14);
+  const chimneyLamp = addMesh(new THREE.SphereGeometry(.45, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2010, fog: false }), x0 + 12, 24.4, fz - 14);
+  // déšť jako při letu
+  const N = 600, pos = new Float32Array(N * 6);
+  for (let i = 0; i < N; i++) {
+    const x = (Math.random() - .5) * 30, y = Math.random() * 24 - 12, z = (Math.random() - .5) * 30;
+    pos.set([x, y, z, x - .1, y - .8, z], i * 6);
+  }
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x8aa0b8, transparent: true, opacity: .35 }));
+  rain.frustumCulled = false; scene.add(rain);
+  forest = { rain, pos, chimneyLamp, gateLight, gate: new THREE.Vector3(x0, 1.6, fz), boltT: 6, bolt: 0, cell: '' };
+}
+if (CH45) buildForest();
+
+// --- zvířata ---
+function buildBeast(o) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const fur = lam({ color: o.fur }), furD = lam({ color: o.furD });
+  const torso = new THREE.Mesh(box(o.w, o.h, o.len), fur); torso.position.y = o.legH + o.h / 2; torso.castShadow = true; body.add(torso);
+  const head = new THREE.Group(); head.position.set(0, o.legH + o.h * o.headY, o.len / 2 + o.head * .35); body.add(head);
+  head.add(new THREE.Mesh(box(o.head, o.head * .85, o.head), fur));
+  const snout = new THREE.Mesh(box(o.head * .55, o.head * .42, o.snout), furD); snout.position.set(0, -o.head * .14, o.head / 2 + o.snout / 2); head.add(snout);
+  const nose = new THREE.Mesh(box(o.head * .3, o.head * .18, .04), o.noseM || MAT.black); nose.position.set(0, -o.head * .06, o.head / 2 + o.snout + .01); head.add(nose);
+  const eyeM = new THREE.MeshBasicMaterial({ color: o.eye });
+  for (const ex of [-1, 1]) { const e = new THREE.Mesh(box(o.head * .14, o.head * .1, .02), eyeM); e.position.set(ex * o.head * .24, o.head * .12, o.head / 2 + .01); head.add(e); }
+  const jaw = new THREE.Group(); jaw.position.set(0, -o.head * .36, o.head / 2); head.add(jaw);
+  const lowJaw = new THREE.Mesh(box(o.head * .45, o.head * .1, o.snout * .9), furD); lowJaw.position.z = o.snout * .45; jaw.add(lowJaw);
+  const toothM = lam({ color: 0xfffff0, emissive: 0x303028 });
+  for (const tx of [-1, 1]) { const t = new THREE.Mesh(new THREE.ConeGeometry(.02, .08, 4), toothM); t.rotation.x = Math.PI; t.position.set(tx * o.head * .16, -o.head * .3, o.head / 2 + o.snout * .8); head.add(t); }
+  const legs = [];
+  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+    const pivot = new THREE.Group(); pivot.position.set(sx * (o.w / 2 - o.legW / 2), o.legH, sz * (o.len / 2 - o.legW));
+    const leg = new THREE.Mesh(box(o.legW, o.legH, o.legW * 1.1), sz > 0 ? fur : furD); leg.position.y = -o.legH / 2; pivot.add(leg);
+    body.add(pivot); legs.push(pivot);
+  }
+  const tail = new THREE.Group(); tail.position.set(0, o.legH + o.h * .8, -o.len / 2); body.add(tail);
+  root.scale.setScalar(o.scale);
+  scene.add(root);
+  const e = {
+    name: o.name, track: o.track, gap: o.gap, ears: o.ears, stride: o.stride, heavy: o.heavy,
+    root, body, head, jaw, legs, tail, fur, furD, toothM,
+    pos: root.position, yaw: 0, state: 'patrol', path: null, pi: 0, goal: null, speed: 0, wait: 0, look: 0,
+    lastSeen: new THREE.Vector3(), sinceSeen: 99, repath: 0, phaseT: 0, walkT: 0, stepAcc: 0, voiceT: 3, cd: 0,
+    home: new THREE.Vector3(), dir: new THREE.Vector3(), orbit: 0, spin: 1, stalkT: 3, rear: 0, bus: null, panner: null,
+    catchPose() { jaw.rotation.x = .7; },
+  };
+  o.decor(e);
+  return e;
+}
+const medrich = CH45 ? buildBeast({
+  name: 'Medřich Bedřich', track: 'medved-chytil', fur: 0x3a2616, furD: 0x24160c, eye: 0xff3010, gap: 1.2, ears: 1.6, stride: 2.2, heavy: true,
+  w: .8, h: .8, len: 1.5, legH: .6, legW: .26, head: .5, snout: .28, headY: .62, scale: 1.35,
+  decor(e) {
+    const hump = new THREE.Mesh(new THREE.SphereGeometry(.42, 8, 6), e.fur); hump.position.set(0, 1.35, .35); e.body.add(hump);
+    for (const ex of [-1, 1]) { const ear = new THREE.Mesh(new THREE.SphereGeometry(.09, 6, 4), e.fur); ear.position.set(ex * .2, .25, -.05); e.head.add(ear); }
+    for (const l of e.legs.slice(0, 2)) for (let k = -1; k <= 1; k++) { const cl = new THREE.Mesh(new THREE.ConeGeometry(.025, .12, 4), e.toothM); cl.rotation.x = Math.PI / 2; cl.position.set(k * .07, -.58, .17); l.add(cl); }
+    const t = new THREE.Mesh(box(.14, .14, .14), e.fur); e.tail.add(t);
+  },
+}) : null;
+const krnec = CH45 ? buildBeast({
+  name: 'Krnec', track: 'kanec-chytil', fur: 0x2a1e16, furD: 0x1a120c, eye: 0xff5020, gap: 1.0, ears: 1, stride: 4.2, heavy: false,
+  w: .62, h: .64, len: 1.15, legH: .32, legW: .14, head: .46, snout: .3, headY: .42, scale: 1.25, noseM: lam({ color: 0x8a5050 }),
+  decor(e) {
+    // štětiny na hřbetě a zahnuté kly
+    for (let k = 0; k < 7; k++) { const b = new THREE.Mesh(new THREE.ConeGeometry(.05, .2, 4), e.furD); b.position.set(0, .32 + .64 + .06, .5 - k * .16); b.rotation.x = -.4; e.body.add(b); }
+    for (const tx of [-1, 1]) { const tusk = new THREE.Mesh(new THREE.ConeGeometry(.03, .2, 5), e.toothM); tusk.position.set(tx * .13, -.02, .52); tusk.rotation.set(-.5, 0, tx * .5); e.head.add(tusk); }
+    for (const ex of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(.07, .14, 4), e.furD); ear.position.set(ex * .17, .25, -.08); ear.rotation.z = ex * -.4; e.head.add(ear); }
+    const t = new THREE.Mesh(box(.04, .04, .22), e.furD); t.position.z = -.1; t.rotation.x = .6; e.tail.add(t);
+  },
+}) : null;
+const arnost = CH45 ? buildBeast({
+  name: 'Arnošt', track: 'vlk-chytil', fur: 0x4a4a50, furD: 0x2c2c32, eye: 0xffe040, gap: 1.0, ears: .7, stride: 3, heavy: false,
+  w: .34, h: .42, len: 1.15, legH: .62, legW: .1, head: .32, snout: .32, headY: .78, scale: 1.2,
+  decor(e) {
+    for (const ex of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(.06, .18, 4), e.fur); ear.position.set(ex * .1, .22, -.04); e.head.add(ear); }
+    const ruff = new THREE.Mesh(box(.42, .5, .34), e.fur); ruff.position.set(0, .95, .38); e.body.add(ruff);
+    const t = new THREE.Mesh(box(.09, .09, .55), e.fur); t.position.z = -.26; e.tail.add(t); e.tail.rotation.x = .7;
+  },
+}) : null;
+const beasts = CH45 ? [medrich, krnec, arnost] : [];
+for (const [e, k] of [[medrich, '3'], [krnec, '4'], [arnost, '5']]) if (e) e.home.set(BEAST_STARTS[k][0] * CELL, 0, BEAST_STARTS[k][1] * CELL);
+
+// zvuky zvířat: každé má vlastní prostorový zdroj
+function beastBus(e) {
+  if (!actx) return null;
+  if (!e.bus) {
+    const pn = actx.createPanner();
+    pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = 2; pn.rolloffFactor = 1.2;
+    e.bus = actx.createGain(); e.bus.connect(pn); pn.connect(master); e.panner = pn;
+  }
+  return e.bus;
+}
+const BEAST_SFX = {
+  roar(e) { const b = beastBus(e); if (!b) return; sfxTone(b, { freq: 85, to: 48, type: 'sawtooth', vol: .7, a: .1, dur: 1.6 }); sfxTone(b, { freq: 128, to: 66, type: 'sawtooth', vol: .4, a: .1, dur: 1.5 }); sfxNoise(b, { freq: 450, q: 1, vol: .6, a: .1, dur: 1.4 }); },
+  growl(e) { const b = beastBus(e); if (!b) return; sfxTone(b, { freq: 62 + Math.random() * 15, to: 50, type: 'sawtooth', vol: .45, a: .25, dur: 1.3 }); sfxNoise(b, { freq: 280, q: 2, vol: .22, a: .25, dur: 1.1 }); },
+  howl(e) {
+    const b = beastBus(e); if (!b) return; const t = actx.currentTime, dur = 2.6;
+    for (const [mul, vol] of [[1, .45], [.5, .15]]) {
+      const o = actx.createOscillator(); o.type = 'triangle';
+      o.frequency.setValueAtTime(280 * mul, t); o.frequency.linearRampToValueAtTime(620 * mul, t + .5);
+      o.frequency.linearRampToValueAtTime(560 * mul, t + 1.7); o.frequency.linearRampToValueAtTime(330 * mul, t + dur);
+      const v = actx.createOscillator(); v.frequency.value = 5; const vg = actx.createGain(); vg.gain.value = 9 * mul; v.connect(vg); vg.connect(o.frequency);
+      o.connect(envGain(b, t, .35, vol, dur)); o.start(t); v.start(t); o.stop(t + dur + .1); v.stop(t + dur + .1);
+    }
+  },
+  snort(e) { const b = beastBus(e); if (!b) return; sfxNoise(b, { freq: 700, q: 1.5, vol: .7, a: .01, dur: .2 }); setTimeout(() => sfxNoise(b, { freq: 600, q: 1.5, vol: .6, a: .01, dur: .25 }), 240); },
+  squeal(e) { const b = beastBus(e); if (!b) return; sfxTone(b, { freq: 800, to: 1500, type: 'sawtooth', vol: .3, a: .02, dur: .55 }); sfxTone(b, { freq: 1200, to: 1900, type: 'square', vol: .1, a: .02, dur: .5 }); },
+  yelp(e) { const b = beastBus(e); if (!b) return; sfxTone(b, { freq: 900, to: 500, type: 'sawtooth', vol: .3, dur: .25 }); },
+  step(e) { const b = beastBus(e); if (!b) return; if (e.heavy) sfxNoise(b, { freq: 120, type: 'lowpass', vol: 1, dur: .28 }); else sfxNoise(b, { freq: 900, q: 1.5, vol: .3, dur: .07 }); },
+};
+const twig = () => { sfxNoise(master, { freq: 2600, q: 3, vol: .45, a: .001, dur: .05 }); setTimeout(() => sfxNoise(master, { freq: 1900, q: 3, vol: .3, a: .001, dur: .05 }), 45); };
+const rustle = () => sfxNoise(master, { freq: 1800, q: .8, vol: .2, a: .05, dur: .45 });
+
+function beastSet(e, s) {
+  if (e.state === s) return;
+  e.state = s; e.phaseT = 0;
+  if (s === 'patrol') { e.path = null; e.wait = .5 + Math.random(); }
+  if (s === 'rear') { BEAST_SFX.roar(e); SFX.sting(); if (time - lastWhisper > 15) { whisper('Medřich… má… hlad…', 'cs-CZ', .1, .45); lastWhisper = time; } }
+  if (s === 'stalk') { e.stalkT = 2.5 + Math.random() * 1.5; e.spin = Math.random() < .5 ? -1 : 1; e.orbit = Math.atan2(e.pos.x - player.pos.x, e.pos.z - player.pos.z); }
+  if (s === 'howl') BEAST_SFX.howl(e);
+  if (s === 'windup') BEAST_SFX.snort(e);
+  if (s === 'charge') BEAST_SFX.squeal(e);
+  if (s === 'stunned') { SFX.thud(); BEAST_SFX.yelp(e); }
+}
+function beastInvestigate(e, p) { if (actorSetGoal(e, p)) { beastSet(e, 'investigate'); e.look = 0; } }
+function forestHear(p, radius) {
+  if (state !== 'play') return;
+  for (const e of beasts) {
+    if (e.state !== 'patrol' && e.state !== 'investigate') continue;
+    const r = radius * e.ears * (lineOfSight(e.pos.x, e.pos.z, p.x, p.z) ? 1 : .65);
+    if (Math.hypot(p.x - e.pos.x, p.z - e.pos.z) <= r) beastInvestigate(e, p);
+  }
+}
+// toulá se kolem doupěte (občas přejde přes stezku)
+function beastWander(e, dt, speed) {
+  if (e.wait > 0) { e.wait -= dt; actorTurnTo(e, e.yaw + Math.sin(time * 1.1 + e.home.x) * .8, dt, 1.2); return; }
+  if (!e.path) {
+    for (let k = 0; k < 8 && !e.path; k++) {
+      const c = toCell(e.home.x) + ((Math.random() * 13) | 0) - 6, r = toCell(e.home.z) + ((Math.random() * 11) | 0) - 5;
+      if (!isSolid(c, r)) actorSetGoal(e, new THREE.Vector3(c * CELL, 0, r * CELL));
+    }
+    if (!e.path) { e.wait = .5; return; }
+  }
+  if (actorFollow(e, dt, speed)) { e.path = null; e.wait = 1.5 + Math.random() * 3; }
+}
+function beastSearch(e, dt, speed) {
+  if (e.look > 0) { e.look -= dt; actorTurnTo(e, e.yaw + 2, dt, 1.4); if (e.look <= 0) beastSet(e, 'patrol'); return; }
+  if (actorFollow(e, dt, speed)) e.look = 2.5;
+}
+// ztratil tě: dojde na místo, kde tě viděl naposled, a pak to vzdá
+function beastLost(e) { if (actorSetGoal(e, e.lastSeen)) { beastSet(e, 'investigate'); e.look = 0; } else beastSet(e, 'patrol'); }
+function beastCaught(e, dP, reach, reason, title) {
+  if (godMode || dP > reach || (state !== 'play' && state !== 'note')) return false;
+  caught(reason + ' Probudíš se zase na rogalu…', e, title);
+  return true;
+}
+const distP = e => Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
+const faceP = (e, dt, rate) => actorTurnTo(e, Math.atan2(player.pos.x - e.pos.x, player.pos.z - e.pos.z), dt, rate);
+function senses(e, range, half) {
+  e.speed = 0; e.phaseT += dt0; e.cd -= dt0;
+  const seen = enemySees(e, range, half);
+  if (seen > 0) { e.lastSeen.copy(player.pos); e.sinceSeen = 0; } else e.sinceSeen += dt0;
+  return seen;
+}
+let dt0 = 0;
+
+function updateMedrich(dt) {
+  const e = medrich, seen = senses(e, 9, .75), dP = distP(e);
+  switch (e.state) {
+    case 'patrol':
+      if (seen > 0) { beastSet(e, 'rear'); break; }
+      beastWander(e, dt, 1.1);
+      e.voiceT -= dt; if (e.voiceT <= 0) { BEAST_SFX.growl(e); e.voiceT = 6 + Math.random() * 6; }
+      break;
+    case 'investigate':
+      if (seen > 0) { beastSet(e, 'rear'); break; }
+      beastSearch(e, dt, 1.7);
+      break;
+    case 'rear':
+      // postaví se na zadní a zařve: chvíle na útěk
+      faceP(e, dt, 3);
+      if (e.phaseT > 1.4) beastSet(e, 'chase');
+      break;
+    case 'chase':
+      chaseStep(e, seen, dt, 3.3);
+      if (e.sinceSeen > 6) beastLost(e);
+      e.voiceT -= dt; if (e.voiceT <= 0) { BEAST_SFX.growl(e); e.voiceT = 2 + Math.random() * 2; }
+      break;
+  }
+  return e.state !== 'rear' && beastCaught(e, dP, 1.5, 'Medřich Bedřich tě sevřel v náruči. Medvědí objetí se nepřežívá.', 'Medřich Bedřich tě dostal');
+}
+function updateArnost(dt) {
+  const e = arnost, seen = senses(e, 15, .9), dP = distP(e);
+  switch (e.state) {
+    case 'patrol':
+      if (seen > 0) { beastSet(e, 'stalk'); break; }
+      beastWander(e, dt, 1.5);
+      e.voiceT -= dt; if (e.voiceT <= 0) { BEAST_SFX.howl(e); e.voiceT = 14 + Math.random() * 10; }   // vytí ho prozradí
+      break;
+    case 'investigate':
+      if (seen > 0) { beastSet(e, 'stalk'); break; }
+      beastSearch(e, dt, 2.2);
+      break;
+    case 'stalk': {
+      // krouží kolem tebe ve vzdálenosti skoku
+      e.orbit += dt * .7 * e.spin;
+      // nejbližší volné místo na kružnici (za stromem se kruh posune dál); k hráči samotnému nikdy nejde
+      let tx = 0, tz = 0, free = false;
+      for (let k = 0; k < 8 && !free; k++) {
+        const a = e.orbit + k * .4 * e.spin;
+        tx = player.pos.x + Math.sin(a) * 6.5; tz = player.pos.z + Math.cos(a) * 6.5;
+        if (!isSolid(toCell(tx), toCell(tz))) { free = true; e.orbit = a; }
+      }
+      if (dP < 3.5) {
+        // moc blízko: couvne, skok potřebuje rozběh
+        const dx = e.pos.x - player.pos.x, dz = e.pos.z - player.pos.z, l = Math.hypot(dx, dz) || 1;
+        actorMove(e, dx / l, dz / l, 3, dt); faceP(e, dt, 8);
+      } else if (free && walkLine(e.pos.x, e.pos.z, tx, tz)) {
+        const dx = tx - e.pos.x, dz = tz - e.pos.z, l = Math.hypot(dx, dz);
+        if (l > .3) actorMove(e, dx / l, dz / l, Math.min(4.6, l * 2), dt);
+        faceP(e, dt, 6);
+      } else if (free) {
+        e.repath -= dt;
+        if (e.repath <= 0 || !e.path) { actorSetGoal(e, new THREE.Vector3(tx, 0, tz)); e.repath = .6; }
+        actorFollow(e, dt, 4.2);
+      }
+      faceP(e, dt, 20);   // obchází bokem, oči pořád na tobě
+      if (seen > 0 && e.phaseT > e.stalkT && dP < 9 && walkLine(e.pos.x, e.pos.z, player.pos.x, player.pos.z)) beastSet(e, 'howl');
+      else if (e.sinceSeen > 4) beastLost(e);
+      break;
+    }
+    case 'howl':
+      faceP(e, dt, 8);
+      if (e.phaseT > .9) { e.dir.set(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z).normalize(); beastSet(e, 'lunge'); }
+      break;
+    case 'lunge': {
+      const before = e.pos.clone();
+      actorMove(e, e.dir.x, e.dir.z, 9.5, dt);
+      if ((e.phaseT > .12 && e.pos.distanceTo(before) < 9.5 * dt * .35) || e.phaseT > .9) beastSet(e, 'stalk');
+      break;
+    }
+  }
+  return beastCaught(e, dP, e.state === 'lunge' ? 1.35 : .95, 'Arnošt skočil a povalil tě do mechu.', 'Arnošt tě dostal');
+}
+function updateKrnec(dt) {
+  const e = krnec, seen = senses(e, 11, .6), dP = distP(e);
+  const canCharge = () => seen > 0 && e.cd <= 0 && dP > 2.5 && dP < 13 && walkLine(e.pos.x, e.pos.z, player.pos.x, player.pos.z);
+  switch (e.state) {
+    case 'patrol':
+      if (canCharge()) { beastSet(e, 'windup'); break; }
+      if (seen > 0) { beastSet(e, 'chase'); break; }
+      beastWander(e, dt, 1.3);
+      e.voiceT -= dt; if (e.voiceT <= 0) { BEAST_SFX.snort(e); e.voiceT = 4 + Math.random() * 5; }
+      break;
+    case 'investigate':
+      if (seen > 0) { beastSet(e, canCharge() ? 'windup' : 'chase'); break; }
+      beastSearch(e, dt, 1.8);
+      break;
+    case 'chase':
+      if (canCharge()) { beastSet(e, 'windup'); break; }
+      chaseStep(e, seen, dt, 2.4);
+      if (e.sinceSeen > 5) beastLost(e);
+      break;
+    case 'windup':
+      // hrabe nohou a funí
+      faceP(e, dt, 5);
+      if (e.phaseT > 1.0) { e.dir.set(player.pos.x - e.pos.x, 0, player.pos.z - e.pos.z).normalize(); beastSet(e, 'charge'); }
+      break;
+    case 'charge': {
+      const before = e.pos.clone();
+      actorMove(e, e.dir.x, e.dir.z, 9, dt);
+      if (e.phaseT > .15 && e.pos.distanceTo(before) < 9 * dt * .35) { beastSet(e, 'stunned'); ghost.shake = Math.max(ghost.shake, Math.max(0, .7 - dP / 20)); }
+      else if (e.phaseT > 2) beastSet(e, 'recover');
+      break;
+    }
+    case 'stunned':
+    case 'recover':
+      if (e.phaseT > (e.state === 'stunned' ? 2.6 : 1.2)) { e.cd = 1.2; beastSet(e, seen > 0 || e.sinceSeen < 2 ? 'chase' : 'patrol'); }
+      break;
+  }
+  if (e.state === 'stunned' || e.state === 'recover') return false;
+  return beastCaught(e, dP, e.state === 'charge' ? 1.4 : 1.0, 'Krnec tě nabral na kly a odhodil do kapradí.', 'Krnec tě smetl');
+}
+function updateBeasts(dt) {
+  dt0 = dt;
+  for (const f of [updateMedrich, updateKrnec, updateArnost]) if (f(dt)) break;
+  for (const e of beasts) {
+    if (e.speed > 0) { e.stepAcc += e.speed * dt; if (e.stepAcc > (e.heavy ? 1.3 : .8)) { e.stepAcc = 0; BEAST_SFX.step(e); } }
+    animateBeast(e, dt);
+  }
+}
+function animateBeast(e, dt) {
+  e.root.rotation.y = e.yaw;
+  e.walkT += dt * e.speed * e.stride;
+  const sw = e.speed > 0 ? Math.sin(e.walkT) : 0, amp = Math.min(.75, e.speed * .16);
+  e.legs[0].rotation.x = e.legs[3].rotation.x = sw * amp;
+  e.legs[1].rotation.x = e.legs[2].rotation.x = -sw * amp;
+  // medvěd na zadních, kanec hrabe, vlk vyje s hlavou nahoru
+  e.rear += ((e.state === 'rear' || (state === 'caught' && catcher === e && e === medrich) ? 1 : 0) - e.rear) * Math.min(1, dt * 6);
+  e.body.rotation.x = -1.05 * e.rear; e.body.position.set(0, .3 * e.rear, -.55 * e.rear);
+  if (e.state === 'windup') { e.legs[0].rotation.x = Math.sin(time * 14) * .6; e.body.position.x = (Math.random() - .5) * .04; }
+  e.head.rotation.x = e.state === 'howl' ? -.9 : e.state === 'stunned' ? .3 : e.state === 'charge' || e.state === 'lunge' ? .25 : Math.sin(time * 1.3 + e.home.x) * .06;
+  e.head.rotation.y = e.state === 'stunned' ? Math.sin(time * 6) * .5 : 0;
+  e.tail.rotation.y = Math.sin(time * (e.speed > 2 ? 12 : 3)) * .3;
+  if (e.panner) placePanner(e.panner, e.pos);
+}
+// svět lesa běží pořád (i na titulní obrazovce): déšť, blesky, komín, šustění křoví
+function updateForestWorld(dt) {
+  if (!CH45) return;
+  updateRain(forest, camera.position, dt);
+  forest.chimneyLamp.visible = Math.sin(time * 2.2) > -.2;
+  forest.boltT -= dt;
+  if (forest.boltT <= 0) { forest.boltT = 8 + Math.random() * 12; forest.bolt = .8; setTimeout(() => SFX.thunder(), 500 + Math.random() * 1800); }
+  forest.bolt = Math.max(0, forest.bolt - dt * 2.2);
+  const f = forest.bolt * (Math.random() > .3 ? 1 : .3);
+  hemi.intensity = HEMI_INT + f * 5;
+  scene.background.setHex(FOG_COLOR).lerp(tmpC.setHex(0x6a7890), f * .6); scene.fog.color.copy(scene.background);
+  if (state !== 'play') return;
+  // křoví: zalezení zašustí (vleže potichu)
+  const cell = toCell(player.pos.x) + ',' + toCell(player.pos.z);
+  if (cell !== forest.cell) {
+    forest.cell = cell;
+    if (cellAt(toCell(player.pos.x), toCell(player.pos.z)) === 'o') { rustle(); if (!player.crouch) makeNoise(player.pos, 4); }
+  }
+  if (player.pos.x > (W - 1.6) * CELL) reachFactory();
+}
+const inBush = () => CH45 && cellAt(toCell(player.pos.x), toCell(player.pos.z)) === 'o';
+function newRunCh45() {
+  bill.root.visible = false;   // Bill zůstal ve vile, tady straší jen jako duch
+  for (const e of beasts) {
+    e.pos.copy(e.home); e.yaw = Math.random() * 6;
+    Object.assign(e, { state: 'patrol', path: null, goal: null, wait: 1 + Math.random() * 2, look: 0, sinceSeen: 99, phaseT: 0, cd: 0, rear: 0, voiceT: 2 + Math.random() * 4 });
+    e.jaw.rotation.x = 0; e.body.rotation.set(0, 0, 0); e.body.position.set(0, 0, 0);
+  }
+  player.yaw = -Math.PI / 2;   // pohled na východ, k továrně
+  player.eye = .35;            // zvedá se ze země
+  forest.cell = '';
+}
+// došel jsi k továrně: kamera se podívá na vrata a obraz ztmavne
+function reachFactory() {
+  track('kap45-tovarna');
+  const from = camera.position.clone(), to = forest.gate.clone().setX(forest.gate.x - 3);
+  playCutscene({
+    name: 'tovarna', dur: 3.2,
+    update(t) {
+      const u = ease(clamp01(t / 3));
+      camera.position.lerpVectors(from, to, u); camera.position.y = 1.6 + Math.sin(t * 9) * .03 * (1 - u);
+      camera.lookAt(forest.gate.x, 2 + u * 2.5, forest.gate.z);
+      setFade((t - 2.3) / .8);
+    },
+    end() {
+      chapterDone();
+      ssSet('mb:les', null); ssSet('mb:let', null);
+      state = 'winScreen'; document.exitPointerLock?.(); hud(false); showScreen('win'); setFade(0);
+    },
+  });
+}
+// chycen v lese: znovu na rogalo (kapitola 4)
+function backToFlight() {
+  if (state !== 'lose') return;
+  trackOnce('kap45-zpet-na-let', 'kap45-zpet-na-let');
+  ssSet('mb:les', null);
+  state = 'leaving'; showScreen(null); setFade(1);
+  setTimeout(() => { location.href = chapterUrl(4); }, 300);
+}
+
+// ===================================================================
 // HRÁČ
 // ===================================================================
 const player = {
   pos: new THREE.Vector3(), yaw: 0, pitch: 0, stamina: 1, exhausted: false, crouch: false, flash: true,
   inv: {}, bob: 0, stepAcc: 0, eye: 1.6, hidden: null, curse: 0, hurtT: 0, kick: new THREE.Vector3(),
 };
-const emptyInv = () => CH5 ? { granat: 0, medail1: false, medail2: false } : CH4 ? { health: 1 } : CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
+const emptyInv = () => CH45 ? {} : CH5 ? { granat: 0, medail1: false, medail2: false } : CH4 ? { health: 1 } : CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
   ? { klic1: false, klic2: false, lepidlo: false, kost: 0, klic: false }
   : { sumak: false, tatarka: false, limca: 0, cure: false };
 const keys = {};
@@ -3241,6 +3749,7 @@ function updatePlayer(dt) {
     if (player.stepAcc > stride) {
       player.stepAcc = 0; SFX.step(running, player.crouch);
       if (!player.crouch) makeNoise(player.pos, running ? 11 : 3.2);
+      if (CH45 && !player.crouch && Math.random() < (running ? .3 : .12)) { twig(); makeNoise(player.pos, 9); }   // prasklá větvička
     }
   }
   player.eye += ((player.crouch ? 1.0 : 1.6) - player.eye) * Math.min(1, dt * 10);
@@ -3269,6 +3778,7 @@ function hideIn(w) {
   SFX.wardrobe();
   if (CH3) makeNoise(front, 3);
   trackOnce('skrin', 'skrin');
+  ghostPoke(.35);
 }
 function leaveHiding() {
   const h = player.hidden; if (!h) return;
@@ -3279,7 +3789,7 @@ function leaveHiding() {
 }
 
 function throwLimca() {
-  if (CH4 || state !== 'play' || player.hidden || player.inv[THROWABLE] <= 0) return;
+  if (CH4 || !THROWABLE || state !== 'play' || player.hidden || player.inv[THROWABLE] <= 0) return;
   player.inv[THROWABLE]--;
   trackOnce(THROWABLE + '-hod', THROWABLE + '-hod');
   const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -3372,7 +3882,7 @@ function updateInteract() {
       : g.opening ? { label: 'Brána se zvedá…' }
       : { label: '[E] Brána ven', run: () => { SFX.locked(); showMsg('Zamčeno. V zámku je kulatý důlek na medailonek. Potřebuješ obě půlky.', 3); } });
     if (!factory.door.open) consider(factory.door.pos, 3.4, .6, { label: '[E] Ocelové dveře', run: () => { SFX.locked(); showMsg('Ani se nehnou. Tyhle dveře půjdou jen odpálit granátem.', 3); } });
-  } else consider(frontDoorPos, 3, .5, { label: '[E] Vstupní dveře', run: () => { SFX.locked(); showMsg('Zamčeno. Nejdřív musíš vyléčit Billa.', 2.5); } });
+  } else if (!CH45) consider(frontDoorPos, 3, .5, { label: '[E] Vstupní dveře', run: () => { SFX.locked(); showMsg('Zamčeno. Nejdřív musíš vyléčit Billa.', 2.5); } });
   if (!CH2 && player.inv.cure) {
     const head = bill.head.getWorldPosition(new THREE.Vector3()); head.y -= .6;
     consider(head, 2.4, .6, { label: '[E] Podat Billovi lék', run: giveCure });
@@ -3388,7 +3898,7 @@ function interact() {
 function pickUp(it) {
   if (it.type === THROWABLE) player.inv[THROWABLE]++;
   else player.inv[it.type] = true;
-  removeItem(it); SFX.pickup();
+  removeItem(it); SFX.pickup(); ghostPoke(.3);
   trackOnce('predmet-' + it.type, 'predmet-' + it.type);
   const half = player.inv.klic1 && player.inv.klic2 ? 'Obě půlky klíče! Teď lepidlo a ponk.' : 'Půlka klíče. Kde je ta druhá?';
   const n = {
@@ -3438,12 +3948,12 @@ function openNote(n) {
   const slug = NOTE_SLUGS[`${n.c},${n.r}`] || 'jiny';
   trackOnce('vzkaz-' + slug, 'vzkaz-' + slug);
 }
-function closeNote() { showScreen(null); state = 'play'; }
+function closeNote() { showScreen(null); state = 'play'; ghostPoke(.5, 'zazady'); }
 
 let softlockT = 0;
 function checkSoftlock(dt) {
   softlockT -= dt; if (softlockT > 0) return; softlockT = 1;
-  if (CH3) return;   // díly rogala se neztrácejí a plechovky nejsou nutné
+  if (CH3 || CH45) return;   // díly rogala se neztrácejí a plechovky nejsou nutné; v lese se nic nesbírá
   if (CH5) {
     // vyplýtvané granáty: objeví se nový v hale, kde hráč je (dokud jsou dveře zavřené, jen v té první)
     if (!enemyAlive(drzek) && !enemyAlive(mrzek) && factory.door.open) return;
@@ -3972,14 +4482,277 @@ function startCrash() {
       setFade((t - 2.4) / .9);
     },
     end() {
+      // rogalo se zřítilo do lesa: tam se pokračuje (kapitola 4½), čas letu se počítá do skóre
       setTrip(0);
-      state = 'lose'; document.exitPointerLock?.(); hud(false);
-      $('loseTitle').textContent = 'Spadl jsi';
-      $('loseText').textContent = 'Halucinace ti zamotaly hlavu a rogalo se zřítilo do lesa.';
-      showScreen('lose');
+      ssSet('mb:les', '1'); ssSet('mb:let', String(stats.cas));
+      state = 'leaving'; document.exitPointerLock?.(); hud(false);
+      setTimeout(() => { location.href = chapterUrl(4.5); }, 300);
     },
   });
   flashlight.visible = false;
+}
+
+// ===================================================================
+// DUCH BILLA (kapitoly 2–5)
+// Vyléčený Bill už neublíží, ale provází hráče jako duch a občas ho vyleká.
+// Jen při hraní: nikdy během honičky ani po zásahu. Stav hry (a čas pro skóre) nemění.
+// ===================================================================
+const GHOST = CHAPTER > 1;
+const ghost = { kind: null, t: 0, next: 40, since: 0, prefer: null, last: null, debugI: 0,
+  shake: 0, flash: 0, fovNow: 0, fovTarget: 0, src: new THREE.Vector3(), bus: null, panner: null };
+const GHOST_LINES = ['Bú!', 'Lekl ses?', 'Hehe. Promiň.', 'Jsem pořád s tebou.', 'Neboj, já už nekoušu.'];
+// hlava Billa přilepená ke kameře: skok do obličeje funguje všude, i v letu
+const ghostHead = (() => {
+  const g = new THREE.Group(); g.visible = false; g.rotation.y = Math.PI; camera.add(g);
+  const pale = color => new THREE.MeshBasicMaterial({ color, depthTest: false, fog: false });
+  const skin = pale(0x9aa898), face = new THREE.MeshBasicMaterial({ map: FACE_CURED, color: 0xe0ece0, depthTest: false, fog: false });
+  g.add(new THREE.Mesh(box(.36, .46, .36), [skin, skin, skin, skin, face, skin]));
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(.4, .4, .03, 14), pale(0x050505)); brim.position.y = .25; g.add(brim);
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(.21, .23, .36, 12), pale(0x0c0a0a)); crown.position.y = .44; g.add(crown);
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.075), pale(0xffffff)); gem.position.set(0, .34, .24); g.add(gem);
+  g.traverse(m => { m.renderOrder = 999; });
+  return g;
+})();
+
+// duch má vlastní prostorový zvuk (billBus v kapitolách 2–5 patří padouchům)
+function ghostBus() {
+  if (!actx) return null;
+  if (!ghost.bus) {
+    const pn = actx.createPanner();
+    pn.panningModel = 'HRTF'; pn.distanceModel = 'inverse'; pn.refDistance = 1.5; pn.rolloffFactor = 1;
+    ghost.bus = actx.createGain(); ghost.bus.connect(pn); pn.connect(master); ghost.panner = pn;
+  }
+  return ghost.bus;
+}
+const ghostStep = () => { const b = ghostBus(); if (b) sfxNoise(b, { freq: 140, type: 'lowpass', vol: 1, dur: .25 }); };
+const ghostBreath = () => { const b = ghostBus(); if (b) sfxNoise(b, { freq: 650, q: .7, vol: .5, a: .5, dur: 1.4 }); };
+const ghostClick = () => sfxNoise(master, { freq: 2000, q: 4, vol: .1, dur: .05 });
+
+const camFwd = () => new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+const flatFwd = () => new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+const ghostEye = () => bill.head.getWorldPosition(new THREE.Vector3());
+const looksAt = (p, cos) => p.clone().sub(camera.position).normalize().dot(camFwd()) > cos;
+// nejvzdálenější volné místo ve směru dir (od min do max metrů), zdi zastaví
+function ghostSpot(dir, min, max) {
+  let best = null;
+  for (let d = .5; d <= max; d += .5) {
+    const x = player.pos.x + dir.x * d, z = player.pos.z + dir.z * d;
+    if (isSolid(toCell(x), toCell(z))) break;
+    if (d >= min) best = new THREE.Vector3(x, 0, z);
+  }
+  return best;
+}
+// y = -.45 dá Billovi obličej do výšky očí
+function ghostPlace(p, y = 0, reach = false) {
+  bill.root.visible = true; bill.pos.set(p.x, y, p.z);
+  bill.yaw = Math.atan2(camera.position.x - p.x, camera.position.z - p.z); bill.root.rotation.set(0, bill.yaw, 0);
+  bill.sit = 0; bill.body.position.set(0, 0, 0); bill.bottle.visible = false; bill.head.rotation.set(0, 0, 0);
+  for (const l of bill.legs) l.rotation.set(0, 0, 0);
+  for (const a of bill.arms) a.rotation.set(reach ? -1.55 : 0, 0, 0);
+  ghost.src.copy(p);
+}
+function ghostHideBill() { bill.root.visible = false; bill.pos.y = 0; bill.root.rotation.set(0, 0, 0); }
+const flashBack = () => { flashlight.visible = player.flash && !player.hidden && !CH4; };
+function ghostScare() {
+  SFX.scream(); ghost.shake = 1; ghost.flash = .75; ghost.fovNow = -16;
+  trackOnce('lekacka', 'lekacka');
+}
+// lampy kolem hráče zablikají
+function ghostFlickLamps(r = 12) { for (const l of lamps) if (l.light.position.distanceTo(camera.position) < r) { l.flick = .3 + Math.random() * .4; l.next = 1 + Math.random() * 3; } }
+
+// Lekačky. start() vrátí false, když se nedá postavit (zeď); update() vrátí false, když skončila.
+const GHOST_KINDS = {
+  // tma, dech u ucha a pak obličej přímo před tebou
+  tvar: {
+    start() { if (!CH4) flashlight.visible = false; ghostBreath(); ghostFlickLamps(); return true; },
+    update(dt) {
+      const t = ghost.t;
+      if (t > .7 && !ghostHead.visible && t < 1.1) { ghostHead.visible = true; ghostScare(); }
+      if (ghostHead.visible) {
+        const u = clamp01((t - .7) / .35);
+        ghostHead.position.set((Math.random() - .5) * .03, -.05 + (Math.random() - .5) * .03, -.9 + .55 * ease(u));
+        if (t > 1.1) { ghostHead.visible = false; flashBack(); }
+      }
+      return t < 1.3;
+    },
+  },
+  // Bill stojí na konci chodby a mává; obraz se pomalu natahuje (dolly zoom). Zmizí, když uhneš pohledem nebo se přiblížíš.
+  chodba: {
+    start() {
+      const p = ghostSpot(flatFwd(), 6, 14); if (!p) return false;
+      ghostPlace(p); setGemColor(GEM_COLORS.cured, .6); ghost.fovTarget = -14; ghost.seen = 0; return true;
+    },
+    update(dt) {
+      const arm = bill.arms[1];
+      arm.rotation.x = -2.7 * ease(clamp01(ghost.t / 1.2)); arm.rotation.z = ghost.t > 1.2 ? Math.sin(time * 7) * .35 : 0;
+      bill.head.rotation.z = Math.sin(time * 1.3) * .15;
+      const seen = looksAt(ghostEye(), .8);
+      if (seen) ghost.seen += dt;
+      const gone = (ghost.seen > .5 && !seen) || bill.pos.distanceTo(player.pos) < 4 || ghost.t > 6;
+      if (gone) { ghostHideBill(); ghostFlickLamps(); ghostClick(); ghost.fovTarget = 0; return false; }
+      // ghost občas prosvítá
+      bill.root.visible = Math.random() > .04;
+      return true;
+    },
+  },
+  // baterka bliká a s každou tmou je Bill blíž, naposledy přímo v obličeji
+  blikani: {
+    start() {
+      const p = ghostSpot(flatFwd(), 8, 14); if (!p) return false;
+      ghostPlace(p); setGemColor(GEM_COLORS.cured, .6); ghost.step = 0; ghost.d = p.distanceTo(player.pos); return true;
+    },
+    update(dt) {
+      const STEP = .9, k = Math.floor(ghost.t / STEP), dark = k >= 1 && k <= 3 && ghost.t % STEP < .22;
+      flashlight.visible = !dark && player.flash;
+      if (k > ghost.step) {
+        ghost.step = k;
+        if (k <= 3) {
+          ghostClick(); ghostFlickLamps(8);
+          const want = [0, ghost.d * .55, 3.2, 1.1][k];
+          const p = ghostSpot(flatFwd(), Math.min(want, .8), want) || player.pos.clone().addScaledVector(flatFwd(), .9);
+          ghostPlace(p, k === 3 ? -.45 : 0, k >= 2);
+          bill.root.visible = false;   // ukáže se až se světlem
+          if (k === 2) ghostStep();
+        } else { ghostHideBill(); flashBack(); return false; }
+      }
+      if (!dark && ghost.step >= 1 && !bill.root.visible) {
+        bill.root.visible = true;
+        if (ghost.step === 3) ghostScare();
+      }
+      return true;
+    },
+  },
+  // dech za zády; když se otočíš, stojí těsně za tebou
+  zazady: {
+    start() {
+      const back = flatFwd().negate(), p = ghostSpot(back, 1.2, 1.6); if (!p) return false;
+      ghostPlace(p, -.45, true); setGemColor(GEM_COLORS.cured, .4); ghostStep(); ghost.breathT = .4; ghost.hit = 0; return true;
+    },
+    update(dt) {
+      bill.yaw = Math.atan2(camera.position.x - bill.pos.x, camera.position.z - bill.pos.z); bill.root.rotation.y = bill.yaw;
+      if (ghost.hit) { if (ghost.t - ghost.hit > .4) { ghostHideBill(); return false; } return true; }
+      ghost.breathT -= dt;
+      if (ghost.breathT <= 0) { ghostBreath(); ghost.breathT = 1.8; }
+      if (looksAt(ghostEye(), .75)) { ghost.hit = ghost.t; ghostScare(); return true; }
+      // utekl jsi nebo ses neotočil: tiše zmizí
+      if (ghost.t > 7 || bill.pos.distanceTo(player.pos) > 6) { ghostHideBill(); return false; }
+      return true;
+    },
+  },
+  // ve skříni: kroky, pak Billův obličej ve škvíře a zaklepání
+  skrin: {
+    start() { if (!player.hidden) return false; ghost.steps = 0; return true; },
+    update(dt) {
+      const h = player.hidden;
+      if (!h) { if (bill.root.visible) { ghostScare(); ghostHideBill(); } ghost.fovTarget = 0; return false; }
+      const dir = h.front.clone().sub(h.cam).setY(0).normalize();
+      ghost.src.copy(h.cam).addScaledVector(dir, 2.5);
+      if (ghost.steps < 3 && ghost.t > .5 + ghost.steps * .55) { ghost.steps++; ghostStep(); }
+      if (ghost.t > 2.3 && !bill.root.visible && ghost.t < 4.5) {
+        ghostPlace(h.cam.clone().addScaledVector(dir, .75), -.55); setGemColor(GEM_COLORS.cured, .3);
+        ghostBreath(); ghost.fovTarget = -12;
+      }
+      if (bill.root.visible) bill.head.rotation.z = Math.sin(ghost.t * 1.5) * .25;
+      if (ghost.t > 3.9 && ghost.t - dt <= 3.9) { SFX.locked(); setTimeout(() => SFX.locked(), 260); }
+      if (ghost.t > 4.6) { ghostHideBill(); ghost.fovTarget = 0; return false; }
+      return true;
+    },
+  },
+  // kroky za tebou, které se zastaví, když se zastavíš ty. Nikde nikdo.
+  kroky: {
+    start() { ghost.steps = 0; return true; },
+    update(dt) {
+      ghost.src.copy(player.pos).addScaledVector(flatFwd(), -3);
+      if (ghost.steps < 6 && ghost.t > ghost.steps * .55) { ghost.steps++; ghostStep(); }
+      if (ghost.t > 4.2 && ghost.t - dt <= 4.2) whisper('Jsem pořád s tebou.', 'cs-CZ', .2, .6);
+      return ghost.t < 5;
+    },
+  },
+  // kapitola 4: blesk ozáří Billa, jak letí vzduchem přímo proti rogalu
+  naproti: {
+    start() { ghost.d = 45; fly.bolt = .9; SFX.thunder(); return true; },
+    update(dt) {
+      ghost.d -= dt * (14 + ghost.t * 20);
+      bill.root.visible = true;
+      bill.pos.set(fly.x + ghost.d, fly.y - 2.0, fly.z); bill.yaw = -Math.PI / 2; bill.root.rotation.set(0, bill.yaw, 0);
+      bill.arms[0].rotation.set(0, 0, -1.4); bill.arms[1].rotation.set(0, 0, 1.4);
+      ghost.src.copy(bill.pos);
+      if (ghost.d < 1.5) { for (const a of bill.arms) a.rotation.set(0, 0, 0); ghostHideBill(); ghostScare(); return false; }
+      return true;
+    },
+  },
+};
+const GHOST_SET = CH4 ? ['tvar', 'naproti'] : ['tvar', 'chodba', 'blikani', 'zazady', 'kroky'];
+const GHOST_DEBUG = CH4 ? GHOST_SET : [...GHOST_SET, 'skrin'];
+
+function ghostCan() {
+  return GHOST && state === 'play' && !ghost.kind && !wasChase && !(player.hurtT > 0)
+    && !(CH4 && (fly.over || fly.t > FLY_T - 8 || fly.hitT > 0 || fly.dizzy > 0));
+}
+function ghostStart() {
+  let order;
+  if (player.hidden) order = ['skrin'];
+  else {
+    const rest = GHOST_SET.filter(k => k !== ghost.last).sort(() => Math.random() - .5);
+    order = ghost.prefer && GHOST_SET.includes(ghost.prefer) ? [ghost.prefer, ...rest] : rest;
+  }
+  ghost.prefer = null;
+  for (const k of order) {
+    ghost.kind = k; ghost.t = 0;
+    if (GHOST_KINDS[k].start()) { ghost.last = k; return true; }
+  }
+  ghost.kind = null;
+  return false;
+}
+function ghostEnd() {
+  if (ghost.kind) { ghost.since = 0; ghost.next = CH4 ? 25 + Math.random() * 20 : 50 + Math.random() * 70; }
+  ghost.kind = null; ghostHead.visible = false; ghost.fovTarget = 0;
+  if (bill.root.visible) ghostHideBill();
+  if (state === 'play') flashBack();
+}
+// „v tu nejhorší chvíli“: po sebrání věci, po přečtení vzkazu, ve skříni, po rozsvícení, po honičce
+function ghostPoke(chance, kind = null) {
+  if (!GHOST || ghost.kind || ghost.since < 25 || Math.random() > chance) return;
+  ghost.next = .8 + Math.random() * 1.5; ghost.prefer = kind;
+}
+function ghostReset() {
+  ghost.kind = null; ghostHead.visible = false; ghost.shake = 0; ghost.flash = 0; ghost.fovNow = ghost.fovTarget = 0;
+  ghost.since = 0; ghost.next = CH4 ? 18 + Math.random() * 12 : 35 + Math.random() * 25;
+  if (!GHOST) return;
+  bill.faceMat.map = FACE_CURED; bill.faceMat.needsUpdate = true; setGemColor(GEM_COLORS.cured, .6);
+}
+function updateGhost(dt) {
+  if (ghost.kind && state !== 'play') ghostEnd();
+  if (state === 'play') {
+    ghost.since += dt;
+    if (ghost.kind) {
+      ghost.t += dt;
+      if (!GHOST_KINDS[ghost.kind].update(dt)) {
+        ghostEnd();
+        if (Math.random() < .5) setTimeout(() => { if (state === 'play') whisper(GHOST_LINES[(Math.random() * GHOST_LINES.length) | 0], 'cs-CZ', .3, .8); }, 900);
+      }
+    } else {
+      ghost.next -= dt;
+      if (ghost.next <= 0) { if (!ghostCan() || !ghostStart()) ghost.next = 3; }
+    }
+    if (ghost.panner) placePanner(ghost.panner, ghost.src);
+  }
+  // kamera: otřes, záblesk a zoom
+  if (ghost.shake > 0) {
+    ghost.shake = Math.max(0, ghost.shake - dt * 2.2);
+    const k = ghost.shake * ghost.shake * .1;
+    camera.position.x += (Math.random() - .5) * k; camera.position.y += (Math.random() - .5) * k;
+    camera.rotation.z += (Math.random() - .5) * k * 1.5;
+  }
+  if (ghost.flash > 0) { ghost.flash = Math.max(0, ghost.flash - dt * 1.4); $('flash').style.opacity = String(ghost.flash); }
+  const was = ghost.fovNow;
+  ghost.fovNow += (ghost.fovTarget - ghost.fovNow) * Math.min(1, dt * (ghost.fovTarget ? .9 : 3));
+  if (Math.abs(ghost.fovNow) < .05) ghost.fovNow = 0;
+  if ((ghost.fovNow || was) && state === 'play') {
+    if (CH4) camera.fov += ghost.fovNow;   // let nastavuje fov každý snímek sám
+    else if (!CH2) camera.fov = 72 + ghost.fovNow;
+    camera.updateProjectionMatrix();
+  }
 }
 
 // ===================================================================
@@ -3994,7 +4767,7 @@ function caught(reason, who = bill, title = 'Bill tě dostal') {
   $('loseText').textContent = who === bill ? reason + ' Drahokam nikdy nespí.' : reason;
   // skok do obličeje: chytač se objeví přímo před hráčem
   const fwd = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-  const gap = who === dog ? 1.1 : .85;
+  const gap = who === dog ? 1.1 : who.gap || .85;
   who.pos.set(player.pos.x + fwd.x * gap, 0, player.pos.z + fwd.z * gap);
   who.yaw = Math.atan2(-fwd.x, -fwd.z); who.speed = 0;
   if (who === bill) {
@@ -4006,7 +4779,7 @@ function caught(reason, who = bill, title = 'Bill tě dostal') {
   if (mapOpen) toggleMap();
   SFX.scream();
   if (who === dog) SFX.bite();
-  track(who === bill ? 'bill-chytil' : who === billy ? 'billy-chytila' : who === dog ? 'pes-kousl' : who === drzek ? 'drzek-chytil' : who === mrzek ? 'mrzek-chytil' : 'zrzek-otrok');
+  track(who.track || (who === bill ? 'bill-chytil' : who === billy ? 'billy-chytila' : who === dog ? 'pes-kousl' : who === drzek ? 'drzek-chytil' : who === mrzek ? 'mrzek-chytil' : 'zrzek-otrok'));
   setPrompt('');
 }
 function updateCaught(dt) {
@@ -4069,7 +4842,7 @@ function showScreen(id) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
 function hud(on) { $('hud').classList.toggle('show', on); }
 // sloty inventáře: [klíč, popisek, má?]
-const SLOTS = CH5 ? [
+const SLOTS = CH45 ? [] : CH5 ? [
   ['granat', i => `GRANÁTY ×${i.granat}`, i => i.granat > 0], ['medail1', 'MEDAILONEK ½'], ['medail2', 'MEDAILONEK ½'],
 ] : CH4 ? [] : CH3 ? [
   ['drevo', 'DŘEVO'], ['platno', 'PLÁTNO'], ['drzadlo', 'DRŽADLO'],
@@ -4083,6 +4856,7 @@ const SLOTS = CH5 ? [
 $('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot" id="slot-${k}"></div>`).join('');
 function objective() {
   const i = player.inv;
+  if (CH45) return `Uteč k továrně! Ještě ${Math.max(0, Math.round((W - 1.5) * CELL - player.pos.x))} m na východ.`;
   if (CH5) {
     if (factory.gate.opening) return 'Brána je otevřená! Uteč ven (konec kotelny, zelený nápis VÝCHOD).';
     const need = !i.granat ? ' Nejdřív najdi granát.' : '';
@@ -4142,6 +4916,18 @@ function updateHUD(dt) {
     else if (m.state === 'chase' || m.state === 'recover') eye('👹 MRZEK TĚ VIDÍ', 100, '#d01010');
     else if (d.state === 'investigate' || m.state === 'investigate' || m.state === 'wake') eye('👁 Něco zaslechli', 50, '#d8b040');
     else eye('👁', 0, '#d8b040');
+  } else if (CH45) {
+    const [m, k, a] = beasts;
+    if (k.state === 'windup' || k.state === 'charge') eye('🐗 KRNEC SE ROZBÍHÁ! UHNI!', 100, '#d01010');
+    else if (a.state === 'howl' || a.state === 'lunge') eye('🐺 ARNOŠT SKÁČE! UHNI!', 100, '#d01010');
+    else if (m.state === 'rear') eye('🐻 MEDŘICH ŘVE! UTÍKEJ!', 100, '#d01010');
+    else if (m.state === 'chase') eye('🐻 MEDŘICH BEDŘICH TĚ HONÍ', 100, '#d01010');
+    else if (a.state === 'stalk') eye('🐺 ARNOŠT KOLEM TEBE KROUŽÍ', 100, '#d01010');
+    else if (k.state === 'chase') eye('🐗 KRNEC TĚ VIDÍ', 100, '#d01010');
+    else if (k.state === 'stunned') eye('🐗 Krnec je omráčený. Teď!', 60, '#40c040');
+    else if (inBush()) eye('🌿 SCHOVANÝ V KŘOVÍ', 0, '#40c040');
+    else if (beasts.some(e => e.state === 'investigate')) eye('👂 Něco tě zaslechlo', 50, '#d8b040');
+    else eye('🌲', 0, '#d8b040');
   } else if (CH4) {
     $('healthFill').style.width = (player.inv.health * 100).toFixed(0) + '%';
     $('health').classList.toggle('hit', fly.hitT > 0 && Math.sin(time * 30) > 0);
@@ -4169,7 +4955,8 @@ function updateHUD(dt) {
   else if (bill.state === 'chase') { et.textContent = '👁 BILL TĚ VIDÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
   else if (bill.state === 'limca') { et.textContent = '👁 Bill pije limču'; ef.style.width = '0%'; }
   else { et.textContent = '👁'; ef.style.width = (bill.awareness * 100).toFixed(0) + '%'; ef.style.background = '#d8b040'; }
-  if (DEBUG && CH5) $('debug').textContent = `drzek: ${drzek.state}\nmrzek: ${mrzek.state}\ngranáty: ${player.inv.granat}\ndveře: ${factory.door.open ? 'odpálené' : 'zavřené'}  brána: ${factory.gate.open.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  if (DEBUG && CH45) $('debug').textContent = beasts.map(e => `${e.name}: ${e.state}`).join('\n') + `\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)} / ${W}`;
+  else if (DEBUG && CH5) $('debug').textContent = `drzek: ${drzek.state}\nmrzek: ${mrzek.state}\ngranáty: ${player.inv.granat}\ndveře: ${factory.door.open ? 'odpálené' : 'zavřené'}  brána: ${factory.gate.open.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG && CH4) $('debug').textContent = `let: ${fly.t.toFixed(1)} / ${FLY_T} s\nzdraví: ${Math.round(player.inv.health * 100)} %\nhalucinace: ${fly.birds.filter(b => b.active).length} / ${fly.birds.length}\ngod: ${godMode}`;
   else if (DEBUG && CH3) $('debug').textContent = `billy: ${billy.state}\nstůl: ${bench3.stage}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG && CH2) $('debug').textContent = `zrzek: ${zrzek.state}\npes: ${dog.state}\nkletba: ${player.curse.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
@@ -4203,7 +4990,7 @@ function updateAtmosphere(dt) {
       // nightmare: hustší mlha, tma, víc zrnění, dýchající zorné pole, šepot a škrábání
       scene.fog.density += ((nm ? FOG_DENSITY * 1.8 : FOG_DENSITY) - scene.fog.density) * Math.min(1, dt * 2);
       hemi.intensity = HEMI_INT * (nm ? .4 : 1);
-      if (playing) { camera.fov = 72 + (nm ? Math.sin(time * .9) * 4 : 0); camera.updateProjectionMatrix(); }
+      if (playing) { camera.fov = 72 + ghost.fovNow + (nm ? Math.sin(time * .9) * 4 : 0); camera.updateProjectionMatrix(); }
       if (nm) {
         nmWhisperT -= dt;
         if (nmWhisperT <= 0) { whisper(['Budeš můj otrok.', 'Vidím tě.', 'Pes má hlad.', 'Nikdy odsud neodejdeš.'][(Math.random() * 4) | 0], 'cs-CZ'); nmWhisperT = 18 + Math.random() * 20; }
@@ -4222,6 +5009,11 @@ function updateAtmosphere(dt) {
     for (const e of [drzek, mrzek]) if (enemyAlive(e) && e.state !== 'sleep') d = Math.min(d, Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z));
     chase = playing && (['chase', 'taunt', 'retreat'].includes(drzek.state) || ['chase', 'windup', 'charge'].includes(mrzek.state));
   } else if (CH4) { d = fly.nearest ?? 99; chase = false; }
+  else if (CH45) {
+    d = Math.min(...beasts.map(distP));
+    chase = playing && beasts.some(e => !['patrol', 'investigate', 'stunned', 'recover'].includes(e.state));
+    if (rainGain) rainGain.gain.setTargetAtTime(.12, actx.currentTime, 1);
+  }
   else if (CH3) {
     d = Math.hypot(player.pos.x - billy.pos.x, player.pos.z - billy.pos.z);
     chase = billy.state === 'chase' && playing;
@@ -4236,6 +5028,7 @@ function updateAtmosphere(dt) {
     chase = bill.state === 'chase' && playing;
   }
   if (chase && !wasChase) stats.honicky++;
+  if (!chase && wasChase) ghostPoke(.4);   // úleva po honičce
   wasChase = chase;
   const prox = Math.max(0, Math.min(1, 1 - (d - 2) / 12));
   chaseGain.gain.setTargetAtTime(chase ? .22 : 0, actx.currentTime, chase ? .1 : 1.2);
@@ -4316,7 +5109,7 @@ function newRun() {
   if (CH5) {
     // granáty: tři v první hale, tři v kotelně
     for (const half of GRENADE_SPOTS) [...half].sort(() => Math.random() - .5).slice(0, 3).forEach(sp => spawnItem('granat', ...sp));
-  } else if (CH4) { /* v letu se nic nesbírá */ }
+  } else if (CH4 || CH45) { /* v letu ani v lese se nic nesbírá */ }
   else if (CH3) {
     ['drevo', 'platno', 'drzadlo', 'plechovka', 'plechovka', 'plechovka', 'plechovka'].forEach((t, i) => spawnItem(t, ...spots[i]));
     newRunCh3();
@@ -4343,6 +5136,8 @@ function newRun() {
   msgTimer = 0; $('msg').style.opacity = '0';
   if (CH4) newRunCh4();
   if (CH5) newRunCh5();
+  if (CH45) newRunCh45();
+  ghostReset();
 }
 function newRunCh5() {
   bill.root.visible = false;   // Bill čeká venku
@@ -4464,6 +5259,28 @@ if (CH4) {
     'Kam jsi spadl? Kdo ví…<br><br><b style="color:#e6c46a">To se dozvíš v 5. levelu.</b>';
   $('winNext').textContent = 'KLIKNI A PADEJ DO 5. LEVELU';
 }
+if (CH45) {
+  document.title = 'Mrtvolný Bill: Les';
+  titleChapter('Les', '#70d080');
+  $('title').querySelector('.chno').textContent = 'Kapitola 4½';
+  $('title').querySelector('.sub').innerHTML = 'Halucinace tě srazily z nebe. Rogalo leží rozbité v korunách stromů.';
+  $('title').querySelector('.controls').innerHTML =
+    '<b>WASD</b> pohyb · <b>myš</b> rozhlížení · <b>Shift</b> běh · <b>C</b> plížení (nepraskají větvičky)<br>' +
+    '<b>F</b> baterka (zvířata tě s ní vidí dál) · <b>Esc</b> pauza<br>' +
+    'Hraj se sluchátky.';
+  $('intro').querySelector('.story').innerHTML =
+    'Spadl jsi do hlubokého <em>lesa</em>. Prší, je tma a z dálky se ozývá vytí. Na východě nad stromy bliká rudé světlo <em>komína</em>: je tam stará <em>továrna</em>. Doběhni k ní po stezce.<br><br>' +
+    'V lese ale žijí tři zvířata. <em>Medřich Bedřich</em> je obří medvěd. Je pomalý, ale slyší každou prasklou větvičku. Když tě uvidí, postaví se na zadní a zařve. Pak utíkej!<br><br>' +
+    '<em>Arnošt</em> je vlk s žlutýma očima. Vidí nejdál ze všech. Krouží kolem tebe, zavyje a skočí: <em>uskoč stranou</em>. ' +
+    '<em>Krnec</em> je kanec. Zafuní, hrabe nohou a rozběhne se rovně jako býk. Schovej se za strom, ať do něj narazí.<br><br>' +
+    'V <em>křoví</em> tě nikdo nevidí, jen tě nesmí vidět, jak do něj lezeš. Když tě zvíře chytí, probudíš se zase na rogalu.';
+  $('intro').querySelector('.blink').textContent = 'KLIKNI A UTÍKEJ';
+  $('winTitle').textContent = 'Doběhl jsi k továrně';
+  $('winText').innerHTML = 'Les zůstal za tebou. Vrata továrny byla zamčená, tak jsi vylezl po rezavém žebříku na střechu. Zezadu se ozvalo vytí.<br>' +
+    'Plech pod tebou zavrzal… a povolil.<br><br><b style="color:#e6c46a">Pokračuje 5. level.</b>';
+  $('winNext').textContent = 'KLIKNI A PADEJ DO TOVÁRNY';
+  $('lose').querySelector('.blink').textContent = 'KLIKNI A LEŤ ZNOVU';
+}
 if (CH5) {
   document.title = 'Mrtvolný Bill: Kapitola 5';
   titleChapter('Továrna', '#ff9a40');
@@ -4509,7 +5326,21 @@ const startPos = () => V(PLAYER_START[0] * CELL, 0, PLAYER_START[1] * CELL);
 const actorAt = a => a.pos.clone().setY(1.3);
 
 // slide: { title, text, keys, fp (pohled hráče) | at() (cíl kamery), dist, h, setup(), anim(dt, t) }
-const TUT_SLIDES = CH5 ? [
+const TUT_SLIDES = CH45 ? [
+  { title: 'Útěk k továrně', keys: ['WASD', 'Shift běh', 'C plížení', 'F baterka'], at: () => startPos().setY(1), dist: 3, h: 1.7,
+    text: 'Spadl jsi do lesa. Doběhni po stezce na východ k továrně, nad stromy bliká rudé světlo komína. Plížením (C) nepraskají větvičky a s vypnutou baterkou tě zvířata vidí hůř.' },
+  { title: 'Medřich Bedřich', keys: [], at: () => actorAt(medrich).setY(1.6), dist: 4.5, h: 2,
+    setup() { medrich.state = 'rear'; }, anim(dt) { faceCam(medrich); animateBeast(medrich, dt); },
+    text: 'Medvěd. Je pomalý, ale slyší úplně všechno, hlavně běh a praskající větvičky. Když tě uvidí, postaví se na zadní a zařve. Než vyrazí, máš chvilku na útěk.' },
+  { title: 'Krnec', keys: [], at: () => actorAt(krnec).setY(.8), dist: 3.2, h: 1.3,
+    setup() { krnec.state = 'windup'; }, anim(dt) { faceCam(krnec); animateBeast(krnec, dt); },
+    text: 'Kanec. Když zafuní a hrabe nohou, rozběhne se rovně jako býk. Uskoč nebo se schovej za strom. Když do něj narazí, je chvíli omráčený.' },
+  { title: 'Arnošt', keys: [], at: () => actorAt(arnost), dist: 3.4, h: 1.5,
+    setup() { arnost.state = 'howl'; }, anim(dt) { faceCam(arnost); animateBeast(arnost, dt); },
+    text: 'Vlk. Vidí nejdál ze všech. Krouží kolem tebe, a když zavyje, skočí. Uskoč stranou! Ztratíš ho jen za stromy nebo v křoví.' },
+  { title: 'Křoví', keys: ['C plížení'], at: () => { const k = MAP.findIndex(r => r.includes('o')); return V(MAP[k].indexOf('o') * CELL, .6, k * CELL); }, dist: 3, h: 1.6,
+    text: 'V křoví tě nikdo nevidí. Jen tě nesmí vidět, jak do něj lezeš, to by šel rovnou za tebou. A když tě zvíře chytí, probudíš se zase na rogalu.' },
+] : CH5 ? [
   { title: 'Granát', keys: ['E sebrat', 'G / pravé tlačítko hodit'], at: () => itemOf('granat') || startPos().setY(.3), dist: 2.4, h: 1.4,
     text: 'Granáty leží po továrně, seber je klávesou E. Hodíš je G nebo pravým tlačítkem a za dvě vteřiny bouchnou. Výbuch odhodí i tebe, tak od něj utíkej!' },
   { title: 'Drzek', keys: [], at: () => actorAt(drzek), dist: 3.2, h: 1.6,
@@ -4655,15 +5486,15 @@ $('title').addEventListener('click', () => {
   showScreen('intro'); state = 'intro';
 });
 $('intro').addEventListener('click', () => {
-  const ev = byCh('hra-start', 'kap2-start', 'kap3-start', 'kap4-start', 'kap5-start');
+  const ev = byCh('hra-start', 'kap2-start', 'kap3-start', 'kap4-start', 'kap5-start', 'kap45-start');
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
   if (CH5) return startFallIn();
-  showMsg(byCh('Najdi šumák, limču a tatarku.', 'Najdi dvě půlky klíče, lepidlo a kosti.', 'Potichu. Najdi dřevo, plátno a držadlo.', 'Uhýbej halucinacím!'), 3);
+  showMsg(byCh('Najdi šumák, limču a tatarku.', 'Najdi dvě půlky klíče, lepidlo a kosti.', 'Potichu. Najdi dřevo, plátno a držadlo.', 'Uhýbej halucinacím!', undefined, 'Utíkej k továrně! Na východě svítí komín.'), 3);
 });
 $('pause').addEventListener('click', () => lock());
 $('note').addEventListener('click', () => { if (state === 'note') closeNote(); });
-$('lose').addEventListener('click', restart);
+$('lose').addEventListener('click', () => CH45 ? backToFlight() : restart());
 // titulky: klik je přeskočí, další klik spustí hru znovu od 1. kapitoly
 $('creditsRoll').addEventListener('animationend', () => { if (state === 'credits' && !creditsDone) { endCredits(); trackOnce('titulky-dokoukane', 'titulky-dokoukane'); } });
 $('credits').addEventListener('click', () => {
@@ -4684,7 +5515,7 @@ $('win').addEventListener('click', () => {
   setTimeout(() => { location.href = chapterUrl(next); }, 300);   // ať stihne odejít měření
 });
 function restart() {
-  const ev = byCh('nova-hra', 'kap2-nova-hra', 'kap3-nova-hra', 'kap4-nova-hra', 'kap5-nova-hra');
+  const ev = byCh('nova-hra', 'kap2-nova-hra', 'kap3-nova-hra', 'kap4-nova-hra', 'kap5-nova-hra', 'kap45-nova-hra');
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
 }
@@ -4719,7 +5550,8 @@ addEventListener('keydown', e => {
   keys[e.code] = true;
   if (e.code === 'KeyE') interact();
   if (e.code === 'KeyG') throwLimca();
-  if (e.code === 'KeyF' && state === 'play' && !player.hidden && !CH4) { player.flash = !player.flash; flashlight.visible = player.flash; sfxNoise(master, { freq: 2000, q: 4, vol: .1, dur: .05 }); }
+  if (e.code === 'KeyF' && state === 'play' && !player.hidden && !CH4) { player.flash = !player.flash; flashlight.visible = player.flash; sfxNoise(master, { freq: 2000, q: 4, vol: .1, dur: .05 }); if (player.flash) ghostPoke(.25, 'blikani'); }
+  if (DEBUG && e.code === 'KeyB' && GHOST && state === 'play') { ghostEnd(); ghost.prefer = GHOST_DEBUG[ghost.debugI++ % GHOST_DEBUG.length]; ghost.next = 0; ghost.since = 99; showMsg('Duch: ' + ghost.prefer, 1.5); }   // další lekačka
   if (e.code === 'Space' && !e.repeat) skipCutscene();
   if (CH2 && e.code === 'Space' && !e.repeat) resistCurse();
   if (CH2 && e.code === 'KeyM' && state === 'play') toggleMap();
@@ -4740,7 +5572,8 @@ addEventListener('keydown', e => {
   }
   if (DEBUG && e.code === 'KeyI' && CH4) fly.t = Math.max(fly.t, FLY_T - 10);
   else if (DEBUG && e.code === 'KeyI') {
-    if (CH5) player.pos.set((factory.door.open ? factory.gate.c - 2 : DOOR_C - 1) * CELL, 0, (factory.door.open ? factory.gate.r : factory.door.r) * CELL);
+    if (CH45) { const ahead = beasts.find(e => e.home.x > player.pos.x + CELL); const c = ahead ? toCell(ahead.home.x) - 8 : W - 4; player.pos.set(c * CELL, 0, (MAP.findIndex(row => row[c] === ',') + .5) * CELL); collideCircle(player.pos, .3); }
+    else if (CH5) player.pos.set((factory.door.open ? factory.gate.c - 2 : DOOR_C - 1) * CELL, 0, (factory.door.open ? factory.gate.r : factory.door.r) * CELL);
     else if (CH3) { const far = player.pos.x < W * CELL / 2; player.pos.set(far ? attic.windowPos.x - 2.5 : attic.benchFront.x, 0, far ? ROOF_ZC : attic.benchFront.z); }
     else if (CH2) player.pos.set(kennelDoor.c * CELL, 0, (kennelDoor.r + 1) * CELL); else player.pos.set(bill.pos.x + 3, 0, bill.pos.z);
     collideCircle(player.pos, .3);
@@ -4751,7 +5584,7 @@ addEventListener('keydown', e => {
 // DEBUG MENU (?debug): přehrání kapitol, cutscén a předělových obrazovek
 // Scéna z jiné kapitoly se otevře přes ?kapitola=N&debug&scena=… a spustí se prvním klikem.
 // ===================================================================
-const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', tutorial: 'tutoriál', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let', 'cutscéna: blesk', 'cutscéna: útěk'), vyhra: 'výhra', prohra: 'prohra' };
+const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', tutorial: 'tutoriál', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let', 'cutscéna: blesk', 'cutscéna: útěk', 'cutscéna: továrna'), vyhra: 'výhra', prohra: 'prohra' };
 const DEBUG_ONLY_CH = { vyleceni: 1 };   // scény, které má jen jedna kapitola
 function debugScene(name) {
   if (cut) return;   // cutscénu nejdřív nech doběhnout nebo ji přeskoč
@@ -4770,6 +5603,7 @@ function debugScene(name) {
   else if (name === 'vyhra') { if (CH5) return showCredits(); if (CHAPTER === 1) giveCure(); state = 'winScreen'; hud(false); showScreen('win'); }
   else if (name === 'prohra') {
     if (CH5) caught('Drzek tě chytil a vyplázl na tebe jazyk. Bléééé!', drzek, 'Drzek tě dostal');
+    else if (CH45) caught('Medřich Bedřich tě sevřel v náruči. Probudíš se zase na rogalu…', medrich, 'Medřich Bedřich tě dostal');
     else if (CH4) { lock(); startCrash(); }
     else if (CH3) caught('Nahmatala tě ve tmě. Příště tišeji.', billy, 'Billy tě dostala');
     else if (CH2) caught('Kletba tě přemohla. Teď budeš Zrzkovi navždy nosit limču.', zrzek, 'Stal ses Zrzkovým otrokem');
@@ -4778,14 +5612,15 @@ function debugScene(name) {
 }
 if (DEBUG) {
   const m = document.createElement('div'); m.id = 'dbgMenu';
-  const labels = [, ['dveře'], ['Zrzek'], ['let'], ['blesk'], ['útěk']];
-  for (let n = 1; n <= CHAPTERS; n++) {
-    const row = document.createElement('div'); row.textContent = `${n === CHAPTER ? '▶' : ' '} KAP ${n}:`;
+  const labels = { 1: 'dveře', 2: 'Zrzek', 3: 'let', 4: 'blesk', 4.5: 'továrna', 5: 'útěk' };
+  const here = CH45 ? 4.5 : CHAPTER;
+  for (const n of [1, 2, 3, 4, 4.5, 5]) {
+    const row = document.createElement('div'); row.textContent = `${n === here ? '▶' : ' '} KAP ${n === 4.5 ? '4½' : n}:`;
     for (const k in DEBUG_SCENES) {
       if (DEBUG_ONLY_CH[k] && DEBUG_ONLY_CH[k] !== n) continue;
       const a = document.createElement('a');
-      a.textContent = k === 'cutscena' ? 'cutscéna: ' + labels[n][0] : DEBUG_SCENES[k];
-      a.addEventListener('click', e => { e.stopPropagation(); if (n === CHAPTER) debugScene(k); else location.href = chapterUrl(n, 'scena=' + k); });
+      a.textContent = k === 'cutscena' ? 'cutscéna: ' + labels[n] : DEBUG_SCENES[k];
+      a.addEventListener('click', e => { e.stopPropagation(); if (n === here) debugScene(k); else location.href = chapterUrl(n, 'scena=' + k); });
       row.appendChild(a);
     }
     m.appendChild(row);
@@ -4811,6 +5646,7 @@ function debugFinish() {
     player.pos.copy(factory.gate.front).x -= CELL; player.yaw = -Math.PI / 2;
     return startEscape();
   }
+  if (CH45) { player.pos.set((W - 1.5) * CELL, 0, FOREST_EXIT_R * CELL); return reachFactory(); }
   if (CH4) return startLightning();
   if (CH3) return startFlight();
   if (CH2) {
@@ -4827,9 +5663,10 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 // ===================================================================
 newRun();
 // pohled na titulní obrazovce
-player.pos.set(byCh(15, 22, 17, undefined, 13) * CELL, 0, byCh(13, 12, 5, undefined, 14) * CELL);
-player.yaw = 0;
+player.pos.set(byCh(15, 22, 17, undefined, 13, 6) * CELL, 0, byCh(13, 12, 5, undefined, 14, PLAYER_START[1]) * CELL);
+player.yaw = CH45 ? -Math.PI / 2 : 0;
 function updateEnemies(dt) {
+  if (CH45) return updateBeasts(dt);
   if (CH5) { updateDrzek(dt); if (state !== 'caught' && state !== 'cutscene') updateMrzek(dt); return; }
   if (CH4) return;
   if (CH3) return updateBilly(dt);
@@ -4870,10 +5707,12 @@ function loop(now) {
     updateEnemies(dt); updateCh2World(dt); updateCh3World(dt); updateFactoryWorld(dt);
   }
   if (CH5) updateBoom(dt);
+  if (CH45) updateForestWorld(dt);
+  if (GHOST) updateGhost(dt);
   updateAtmosphere(dt); updateHUD(dt); drawGrain(); drawMap();
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
-window.__game = { fly, scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, drzek, mrzek, factory, explode, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene };
+window.__game = { beasts, fly, scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, drzek, mrzek, factory, explode, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene };
 </script>
 </body>
