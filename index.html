@@ -57,6 +57,13 @@
   #dbgMenu a:hover { color: #fff; }
   .chbtn { display: inline-block; margin: 18px 6px 0; padding: 8px 16px; border: 2px solid #6a3a8a; color: #d9a0ff; font-size: 16px; letter-spacing: 2px; background: rgba(40,10,60,.6); }
   .chbtn:hover { background: rgba(80,20,110,.8); }
+  .chbtn.lb { border-color: #a08a50; color: #f0e2b0; background: rgba(40,30,10,.7); }
+  .chbtn.lb:hover { background: rgba(80,60,20,.85); }
+  #board h1 { font-size: clamp(30px, 6vw, 56px); }
+  #boardTabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 4px 0 14px; }
+  #boardTabs div { padding: 6px 12px; border: 2px solid #3a3328; color: #a59a80; font-size: 14px; letter-spacing: 2px; background: rgba(0,0,0,.55); }
+  #boardTabs div.on { border-color: #a08a50; color: #f0e2b0; background: #2a2418; }
+  #boardList { font-size: 16px; }
 
   .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: 24px 16px; box-sizing: border-box; background: rgba(0,0,0,.82); cursor: pointer; }
@@ -117,7 +124,7 @@
   .chbtn.tut { border-color: #a08a50; color: #f0e2b0; background: rgba(40,30,10,.7); }
   .chbtn.tut:hover { background: rgba(80,60,20,.85); }
   #tutorial { background: linear-gradient(transparent 55%, rgba(0,0,0,.75)); justify-content: flex-end; }
-  #tutClose { position: absolute; top: 16px; right: 16px; font-size: 14px; color: #a59a80; letter-spacing: 2px; padding: 6px 10px; border: 2px solid #3a3328; background: rgba(0,0,0,.55); }
+  #tutClose, #boardClose { position: absolute; top: 16px; right: 16px; font-size: 14px; color: #a59a80; letter-spacing: 2px; padding: 6px 10px; border: 2px solid #3a3328; background: rgba(0,0,0,.55); }
   .tpanel { width: min(640px, 100%); border: 2px solid #3a3328; background: rgba(8,6,3,.88); padding: 14px 18px 12px; text-align: left; cursor: default; }
   .tpanel .tstep { font-size: 12px; letter-spacing: 3px; color: #5a5245; }
   .tpanel h2 { margin: 2px 0 8px; font-size: 26px; color: #e6c46a; font-family: Georgia, "Times New Roman", serif; font-style: italic; letter-spacing: 1px; text-shadow: 2px 2px 0 #000; }
@@ -180,8 +187,17 @@
   </div>
   <div class="blink">KLIKNI PRO START</div>
   <div class="chbtn tut" id="tutBtn">? TUTORIÁL: JAK NA TUHLE KAPITOLU</div>
+  <div class="chbtn lb" id="lbBtn">🏆 ŽEBŘÍČEK</div>
   <div id="chapters"></div>
   <div class="credit">Hru vymyslel a vytvořil <b>Olaf</b></div>
+</div>
+
+<div class="screen" id="board">
+  <div id="boardClose">✕ ZAVŘÍT [ESC]</div>
+  <h1>Žebříček</h1>
+  <div id="boardTabs"></div>
+  <div class="sbox" id="boardList"></div>
+  <div class="sub" style="margin:14px 0 0;font-size:14px">Do tabulky se zapíšeš po dohrání kapitoly. Celá hra = kapitoly 1 až 5 za sebou.</div>
 </div>
 
 <div class="screen" id="intro">
@@ -314,7 +330,7 @@ function trackOnce(key, path, title) {
 // SKÓRE A ŽEBŘÍČEK (server v leaderboard/, body počítá on)
 // Během hry se nic neukazuje. Po dohrání kapitoly se pošlou surová čísla, server vrátí body a top 10.
 // ===================================================================
-const API = DEBUG ? 'http://localhost:8787' : '';   // adresa Workeru, doplní se po nasazení (leaderboard/README.md)
+const API = DEBUG ? 'http://localhost:8787' : 'https://mrtvolnybill-zebricek.mrtvolnybill.workers.dev';   // Worker (leaderboard/README.md), v debugu lokální
 const OBTIZNOST = 'lehka';                          // obtížnosti zatím nejsou (docs/backlog.md)
 const stats = { cas: 0, honicky: 0, zasahy: 0, done: false };
 let wasChase = false;
@@ -329,8 +345,8 @@ function chapterDone() {
   stats.done = true;
   const s = { cas: Math.round(stats.cas * 10) / 10, prohry: getProhry() };
   if (CH4) Object.assign(s, { zasahy: stats.zasahy, zdravi: Math.round(player.inv.health * 1000) / 1000 });
-  // les: kapitola 4 dohraná oklikou, čas letu + lesa, rogalo spadlo po třech zásazích
-  else if (CH45) Object.assign(s, { cas: Math.round((stats.cas + (+ssGet('mb:let') || 0)) * 10) / 10, zasahy: 3, zdravi: 0 });
+  // les je trestný level: kapitola 4 za 0 bodů, do celé hry se zapíše jako prohra (čas letu + lesa)
+  else if (CH45) Object.assign(s, { cas: Math.round((stats.cas + (+ssGet('mb:let') || 0)) * 10) / 10, les: true });
   else s.honicky = stats.honicky;
   try { sessionStorage.removeItem(PROHRY_KEY); } catch (e) { /* bez úložiště */ }
   // celá hra se počítá, jen když jdou kapitoly za sebou od první
@@ -343,7 +359,8 @@ function chapterDone() {
   const box = document.getElementById('score');
   box.innerHTML = '';
   if (!API) return;
-  scoreBox(box, 'kap' + CHAPTER, `KAPITOLA ${CHAPTER} · ŽEBŘÍČEK`, s);
+  if (CH45) box.innerHTML = '<div class="sbox"><div class="stitle">KAPITOLA 4 · ŽEBŘÍČEK</div>Les je trest: za kapitolu 4 nejsou žádné body. Příště doleť!</div>';
+  else scoreBox(box, 'kap' + CHAPTER, `KAPITOLA ${CHAPTER} · ŽEBŘÍČEK`, s);
   if (CHAPTER === CHAPTERS && run?.k.length === CHAPTERS) scoreBox(box, 'hra' + CHAPTERS, 'CELÁ HRA · ŽEBŘÍČEK', { kapitoly: run.k });
 }
 async function api(path, data) {
@@ -5465,6 +5482,31 @@ function updateTutorial(dt) {
   updateCh2World(dt); updateCh3World(dt); updateFactoryWorld(dt);
 }
 $('tutBtn').addEventListener('click', e => { e.stopPropagation(); openTutorial(); });
+
+// ŽEBŘÍČEK z titulní obrazovky: všechny tabulky kdykoli, celá hra první
+const BOARD_TABS = [['hra' + CHAPTERS, 'CELÁ HRA'], ...Array.from({ length: CHAPTERS }, (_, i) => ['kap' + (i + 1), 'KAP ' + (i + 1)])];
+let boardTab = BOARD_TABS[0][0], boardReq = 0;
+$('boardTabs').innerHTML = BOARD_TABS.map(([t, name]) => `<div data-t="${t}">${name}</div>`).join('');
+async function showBoard(t) {
+  boardTab = t;
+  for (const el of $('boardTabs').children) el.classList.toggle('on', el.dataset.t === t);
+  const req = ++boardReq, list = $('boardList');
+  list.innerHTML = '<div class="snote">Načítám…</div>';
+  let top;
+  try {
+    const r = await fetch(`${API}/tabulka?t=${t}&o=${OBTIZNOST}`);
+    if (!r.ok) throw new Error(r.status);
+    ({ top } = await r.json());
+  } catch (e) { if (req === boardReq) list.innerHTML = '<div class="snote">Žebříček teď není dostupný.</div>'; return; }
+  if (req === boardReq) list.innerHTML = topList(top);
+}
+function openBoard() { state = 'board'; showScreen('board'); trackOnce('zebricek', 'zebricek'); showBoard(boardTab); }
+function closeBoard() { state = 'title'; showScreen('title'); }
+if (!API) $('lbBtn').style.display = 'none';
+$('lbBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); openBoard(); });
+$('boardTabs').addEventListener('click', e => { e.stopPropagation(); if (e.target.dataset.t) showBoard(e.target.dataset.t); });
+$('boardList').addEventListener('click', e => e.stopPropagation());
+$('board').addEventListener('click', () => { if (state === 'board') closeBoard(); });
 $('tutorial').addEventListener('click', () => { if (state === 'tutorial') tutorialNext(); });
 $('tutPrev').addEventListener('click', e => { e.stopPropagation(); showSlide(tut.i - 1); });
 $('tutNext').addEventListener('click', e => { e.stopPropagation(); tutorialNext(); });
@@ -5541,6 +5583,7 @@ addEventListener('mousedown', skipCutscene);
 addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (e.target instanceof HTMLInputElement) return;   // psaní jména do žebříčku
+  if (state === 'board') { if (e.code === 'Escape') closeBoard(); return; }
   if (state === 'tutorial') {
     if (['ArrowRight', 'Space', 'Enter'].includes(e.code)) tutorialNext();
     else if (e.code === 'ArrowLeft') showSlide(tut.i - 1);
@@ -5700,8 +5743,8 @@ function loop(now) {
     if (CH2) { animateZrzek(dt); animateDog(dt); setPrompt(''); }
   }
   else if (state === 'tutorial') updateTutorial(dt);
-  else if (CH4 && (state === 'title' || state === 'intro')) updateFlight(dt, true);
-  else if (state === 'title' || state === 'intro') {
+  else if (CH4 && (state === 'title' || state === 'intro' || state === 'board')) updateFlight(dt, true);
+  else if (state === 'title' || state === 'intro' || state === 'board') {
     player.yaw = Math.sin(time * .15) * .6;
     camera.position.set(player.pos.x, 1.6, player.pos.z); camera.rotation.set(0, player.yaw, 0);
     updateEnemies(dt); updateCh2World(dt); updateCh3World(dt); updateFactoryWorld(dt);

@@ -2,8 +2,8 @@ name = "mrtvolnybill-zebricek"
 main = "worker.js"
 compatibility_date = "2025-06-01"
 
-# database_id doplní `wrangler d1 create mrtvolnybill` (viz README.md)
+# databáze vytvořená 21. 12. 2026 (`wrangler d1 create mrtvolnybill`)
 [[d1_databases]]
 binding = "DB"
 database_name = "mrtvolnybill"
-database_id = "DOPLNIT"
+database_id = "545313cc-15f1-49a7-847a-95f0da97d373"

@@ -18,7 +18,7 @@ const KAPITOLY = {
   1: { par: 300, min: 75 },
   2: { par: 420, min: 105 },
   3: { par: 360, min: 90 },
-  4: { let: true, min: 85 },   // let trvá vždy 90 s: místo rychlosti se hodnotí zdraví
+  4: { let: true, min: 85, les: 40 },   // let trvá vždy 90 s: místo rychlosti se hodnotí zdraví; les = pád z rogala, min. čas letu + lesa
   5: { par: 480, min: 120 },
 };
 const POCET_KAPITOL = Object.keys(KAPITOLY).length;
@@ -40,6 +40,11 @@ function chybaStatistik(n, s, test) {
   const k = KAPITOLY[n];
   if (!k || !s || typeof s !== 'object') return 'neznámá kapitola';
   if (!cislo(s.cas, 0, 36000) || !cislo(s.prohry, 0, 10000)) return 'špatná data';
+  // les (kapitola 4½): trestný level, jen pro kapitolu, která ho má, a jen v celé hře
+  if (s.les !== undefined) {
+    if (s.les !== true || !k.les) return 'špatná data';
+    return !test && s.cas < k.les ? 'to nejde tak rychle' : null;
+  }
   if (!test && s.cas < k.min) return 'to nejde tak rychle';
   if (k.let) { if (!cislo(s.zasahy, 0, 3) || !cislo(s.zdravi, 0, 1)) return 'špatná data'; }
   else if (!cislo(s.honicky, 0, 10000)) return 'špatná data';
@@ -47,6 +52,7 @@ function chybaStatistik(n, s, test) {
 }
 function skoreKapitoly(n, s, nasobic) {
   const k = KAPITOLY[n];
+  if (s.les) return { body: 0, rozpis: [['Spadl do lesa', 0]], cas: s.cas };
   const rozpis = [['Dokončení', 1000]];
   if (k.let) {
     rozpis.push(['Zdraví', Math.round(400 * s.zdravi)]);
@@ -67,6 +73,7 @@ function spocitej(tabulka, obtiznost, stats, test) {
   const m = /^kap(\d+)$/.exec(tabulka);
   if (m) {
     const n = +m[1], ch = chybaStatistik(n, stats, test);
+    if (!ch && stats.les) return { chyba: 'za les nejsou body' };
     return ch ? { chyba: ch } : skoreKapitoly(n, stats, nasobic);
   }
   if (tabulka === TABULKA_HRY) {
@@ -80,7 +87,7 @@ function spocitej(tabulka, obtiznost, stats, test) {
       const r = skoreKapitoly(i + 1, kap[i], nasobic);
       rozpis.push([`Kapitola ${i + 1}`, r.body]); body += r.body; cas += r.cas;
     }
-    if (kap.every(s => s.prohry === 0)) { rozpis.push(['Bez jediné prohry', BONUS_BEZ_PROHRY]); body += BONUS_BEZ_PROHRY; }
+    if (kap.every(s => s.prohry === 0 && !s.les)) { rozpis.push(['Bez jediné prohry', BONUS_BEZ_PROHRY]); body += BONUS_BEZ_PROHRY; }
     return { body, rozpis, cas };
   }
   return { chyba: 'neznámá tabulka' };

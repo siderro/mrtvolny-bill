@@ -140,6 +140,12 @@ Poslední kapitola: Drzek, Mrzek, granáty a útěk branou, pak titulky. Stejná
 |---|---|---|
 | `lekacka` | první lekačka od ducha Billa (výkřik) | 1× za relaci |
 
+## Žebříček z titulní obrazovky (všechny kapitoly)
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `zebricek` | otevření žebříčku tlačítkem na titulní obrazovce | 1× za relaci |
+
 ## Tutoriál (všechny kapitoly)
 
 | Událost (path) | Kdy se odešle | Četnost |

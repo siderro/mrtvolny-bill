@@ -12,6 +12,7 @@ Cloudflare Worker + D1. Hra (`index.html`, sekce „SKÓRE A ŽEBŘÍČEK“) po
 | Obtížnost | ×1 | připraveno na těžkou ×1,5 a extrémní ×2,5 (`NASOBIC`, zatím vypnuté) |
 
 **Celá hra** (`hra5`): kapitoly 1 → 5 za sebou (hra si průchod drží v `localStorage` `mb:beh`), součet kapitol + 500 za průchod bez prohry.
+**Les** (kapitola 4½, pád z rogala) je trestný level: kapitola 4 má v celé hře 0 bodů a ruší bonus za průchod bez prohry. Do tabulky `kap4` se les neposílá (server ho odmítne).
 Par a minimální časy jsou v `KAPITOLY` ve `worker.js`. Nová kapitola = nový řádek; tabulka celé hry se pak jmenuje `hra6` a `hra5` zůstane jako síň slávy.
 Při změně vzorce zvedni `VERZE`; surová data jsou ve sloupci `stats`, takže jdou body přepočítat.
 
@@ -36,5 +37,8 @@ Hra s `?debug` volá `http://localhost:8787`, takže jde dohrát kapitolu kláve
 3. `npx wrangler d1 execute mrtvolnybill --remote --file schema.sql`
 4. `npx wrangler secret put SALT` (libovolný náhodný text)
 5. `npx wrangler deploy` a vypsanou adresu `https://mrtvolnybill-zebricek.<účet>.workers.dev` zapsat do `const API` v `index.html`.
+
+**Výchozí tabulky:** v každé tabulce je 10 postav ze hry (Bill, Billy, Zrzek, …; v každé kapitole vede její padouch), ať je koho překonat. Body jim počítá stejný vzorec jako hráčům.
+Generuje je `seed.mjs` (řádky mají `ip_hash = 'postava'` a dají se kdykoli nahradit): `node seed.mjs > seed.sql && npx wrangler d1 execute mrtvolnybill --remote --file seed.sql`.
 
 Smazání řádku (např. testovacího): `npx wrangler d1 execute mrtvolnybill --remote --command "DELETE FROM vysledky WHERE id = 1"`.
