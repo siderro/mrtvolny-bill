@@ -105,13 +105,13 @@ const SPROSTA = [
   // česky
   'kokot', 'kurva', 'kurev', 'kurvi', 'pica', 'pice', 'picu', 'pico', 'picus', 'picak', 'picovin', 'kunda', 'curak', 'cural',
   'mrdat', 'mrdk', 'mrdn', 'zmrd', 'jebat', 'jebe', 'jebn', 'jebk', 'pojeb', 'vyjeb', 'zajeb', 'hovno', 'hovad', 'sracka', 'sraci',
-  'chcan', 'prdel', 'debil', 'kreten', 'buzna', 'buzik', 'buzerant', 'cigos', 'cikan', 'cigan', 'negr', 'retard', 'kurvit',
+  'chcan', 'prdel', 'debil', 'kreten', 'buzna', 'buzik', 'buzerant', 'gej', 'cigos', 'cikan', 'cigan', 'negr', 'retard', 'kurvit',
   // anglicky
-  'fuck', 'shit', 'bitch', 'cunt', 'dick', 'cock', 'pussy', 'whore', 'slut', 'fag', 'nigg', 'niga', 'nazi', 'hitler',
+  'fuck', 'shit', 'bitch', 'cunt', 'dick', 'cock', 'pussy', 'whore', 'slut', 'fag', 'gay', 'nigg', 'niga', 'nazi', 'hitler',
   'penis', 'vagina', 'bastard', 'asshole', 'porn', 'wank',
 ].map(normalize);
 // nevinná slova, která by jinak spadla do filtru (Picasso, Dickens, …)
-const NEVINNA = ['picaso', 'picol', 'spice', 'dickens', 'hancock', 'scunthorpe'].map(normalize);
+const NEVINNA = ['picaso', 'picol', 'spice', 'dickens', 'hancock', 'scunthorpe', 'gejzir', 'gejza', 'sergej', 'again', 'gaia', 'gaius'].map(normalize);
 function sproste(jmeno) {
   let n = normalize(jmeno);
   for (const ok of NEVINNA) n = n.split(ok).join('');

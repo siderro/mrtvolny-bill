@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mrtvolný Bill</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Skranji:wght@700&family=VT323&display=swap" rel="stylesheet">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #d8d2c0;
     font-family: "Courier New", Courier, monospace; user-select: none; -webkit-user-select: none; }
@@ -59,18 +62,56 @@
   .chbtn:hover { background: rgba(80,20,110,.8); }
   .chbtn.lb { border-color: #a08a50; color: #f0e2b0; background: rgba(40,30,10,.7); }
   .chbtn.lb:hover { background: rgba(80,60,20,.85); }
-  #board h1 { font-size: clamp(30px, 6vw, 56px); }
-  #boardTabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 4px 0 14px; }
-  #boardTabs div { padding: 6px 12px; border: 2px solid #3a3328; color: #a59a80; font-size: 14px; letter-spacing: 2px; background: rgba(0,0,0,.55); }
-  #boardTabs div.on { border-color: #a08a50; color: #f0e2b0; background: #2a2418; }
-  #boardList { font-size: 16px; }
+  /* žebříček jako stará arkáda: blikající HIGH SCORE, barevné řádky, galerie nepřátel */
+  #board { background: #000 repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); justify-content: safe center; overflow-y: auto; padding-top: 64px; }
+  /* Press Start 2P neumí háčky a čárky, české texty jsou proto ve VT323 */
+  .hs { font-family: "Press Start 2P", "Courier New", monospace; letter-spacing: 4px; animation: hsCycle .6s steps(1) infinite;
+    text-shadow: 3px 3px 0 #a00000, 6px 6px 0 #300; }
+  #board .hs { font-size: clamp(24px, 6.5vw, 58px); margin: 0 0 6px; }
+  @keyframes hsCycle { 0% { color: #ffd060; } 25% { color: #ff4040; } 50% { color: #ffffff; } 75% { color: #60ffd0; } }
+  #board .hsub { font-family: "VT323", monospace; font-size: 20px; letter-spacing: 4px; color: #a59a80; margin-bottom: 14px; }
+  #boardTabs { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 0 0 14px; }
+  #boardTabs div { padding: 6px 10px; border: 2px solid #3a3328; color: #a59a80; font-family: "Press Start 2P", monospace; font-size: 10px; letter-spacing: 1px; background: #000; cursor: pointer; }
+  #boardTabs div.on { border-color: #ffd060; color: #ffd060; box-shadow: 0 0 10px rgba(255,208,96,.4); }
+  #boardList { width: min(440px, 100%); border: 3px solid #a00000; box-shadow: 0 0 18px rgba(160,0,0,.6), inset 0 0 18px rgba(160,0,0,.35); background: #000; }
+  #boardHint { margin: 14px 0 0; font-family: "VT323", monospace; font-size: 20px; line-height: 1.2; color: #60ffd0; letter-spacing: 1px; }
+  #gallery { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; width: min(760px, 100%); margin-top: 18px; cursor: default; }
+  #gallery .gch { width: 68px; display: flex; flex-direction: column; align-items: center; opacity: .45; transition: opacity .3s; }
+  #gallery .gch.on { opacity: 1; }
+  #gallery canvas { width: 60px; height: 60px; image-rendering: pixelated; }
+  #gallery b { font-family: "VT323", "Courier New", monospace; font-weight: normal; font-size: 15px; line-height: 1; color: #f0e2b0; margin-top: 2px; }
+  #gallery i { font-family: "VT323", "Courier New", monospace; font-style: normal; font-size: 13px; color: #a00000; }
+  #gallery .gch.x b { color: #5a5245; }
+  /* HIGH SCORE přes celou obrazovku, když se výsledek dostane do tabulky */
+  #hiscore { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;
+    background: radial-gradient(circle, rgba(60,0,0,.75), rgba(0,0,0,.92) 70%); overflow: hidden; text-align: center; padding: 0 16px; }
+  #hiscore.show { display: flex; }
+  #hiscore.out { opacity: 0; transition: opacity .5s; }
+  #hiscore .burst { position: absolute; left: 50%; top: 50%; width: 220vmax; height: 220vmax; margin: -110vmax 0 0 -110vmax; opacity: .22;
+    background: repeating-conic-gradient(#ffd060 0 6deg, transparent 6deg 18deg); animation: spin 8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #hiscore .hs { position: relative; font-size: clamp(28px, 9vw, 96px); text-shadow: 4px 4px 0 #a00000, 8px 8px 0 #300, 0 0 40px #ff4040; }
+  #hiscore.show .hs { animation: hsCycle .2s steps(1) infinite, hsPop .7s cubic-bezier(.2,1.6,.4,1), shake .1s 7 .7s; }
+  @keyframes hsPop { from { transform: scale(4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes shake { 25% { transform: translate(4px, -3px); } 75% { transform: translate(-4px, 3px); } }
+  #hsSub { position: relative; margin-top: 18px; font-family: "VT323", monospace; font-size: clamp(22px, 4.5vw, 40px); color: #fff; letter-spacing: 2px; text-shadow: 3px 3px 0 #000; }
+  #hsNum { position: relative; margin-top: 14px; font-family: "Press Start 2P", monospace; font-size: clamp(24px, 6vw, 56px); color: #60ffd0; text-shadow: 4px 4px 0 #003a2a, 0 0 24px #60ffd0; }
+  #hsSay { position: relative; margin-top: 22px; font-family: "VT323", monospace; font-size: clamp(22px, 4vw, 34px); color: #60ffd0; letter-spacing: 1px; text-shadow: 2px 2px 0 #000; }
+  #hsSay:empty { display: none; }
+  /* trest za sprosté jméno: totéž naruby, rudé GAME OVER a body padají na nulu */
+  #hiscore.bad { background: radial-gradient(circle, rgba(90,0,0,.97), rgba(0,0,0,.99) 70%); }
+  @keyframes badCycle { 0% { color: #ff2020; } 50% { color: #ffffff; } }
+  #hiscore.bad .burst { background: repeating-conic-gradient(#ff2020 0 3deg, transparent 3deg 24deg); opacity: .18; animation-duration: 30s; animation-direction: reverse; }
+  #hiscore.bad.show .hs { color: #ff2020; animation: badCycle .3s steps(1) infinite, hsPop .7s cubic-bezier(.2,1.6,.4,1), shake .08s 12 .7s; text-shadow: 4px 4px 0 #400, 8px 8px 0 #000, 0 0 40px #f00; }
+  #hiscore.bad #hsNum { color: #ff5040; text-shadow: 4px 4px 0 #400, 0 0 24px #f00; }
 
   .screen { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; padding: 24px 16px; box-sizing: border-box; background: rgba(0,0,0,.82); cursor: pointer; }
   .screen.show { display: flex; }
   h1 { font-size: clamp(40px, 9vw, 92px); margin: 0 0 6px; color: #a80000; letter-spacing: 6px;
-    text-shadow: 0 0 18px #500, 4px 4px 0 #000; font-family: Georgia, "Times New Roman", serif; font-style: italic; }
-  #title h1 { font-size: clamp(22px, 4vw, 40px); letter-spacing: 4px; margin-bottom: 18px; }
+    text-shadow: 0 0 18px #500, 4px 4px 0 #000; font-family: Skranji, Georgia, "Times New Roman", serif; font-weight: 700; }
+  #title h1 { font-size: clamp(30px, 5.5vw, 58px); letter-spacing: 4px; margin-bottom: 18px; }
+  #blood { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .chno { font-size: 16px; letter-spacing: 6px; text-transform: uppercase; color: #e6c46a; opacity: .8; }
   .chapter { font-size: clamp(38px, 8.5vw, 86px); line-height: 1.1; margin: 2px 0 14px; color: #e6c46a; letter-spacing: 3px;
     text-shadow: 0 0 22px currentColor, 4px 4px 0 #000; font-family: Georgia, "Times New Roman", serif; font-style: italic; }
@@ -110,15 +151,24 @@
   .sbox .srow { display: flex; justify-content: space-between; }
   .sbox .stotal { display: flex; justify-content: space-between; border-top: 1px solid #3a3328; margin-top: 4px; padding-top: 4px; font-size: 18px; color: #f0e2b0; }
   .sbox .snote { margin-top: 10px; text-align: center; color: #a59a80; }
-  .sbox .srec { margin-top: 10px; text-align: center; color: #ffd060; letter-spacing: 2px; animation: blink 1.4s infinite; }
+  .sbox .srec { margin-top: 10px; text-align: center; font-family: "VT323", monospace; font-size: 24px; line-height: 1.2; letter-spacing: 1px; animation: hsCycle .6s steps(1) infinite; }
   .sbox form { display: flex; gap: 6px; margin-top: 6px; }
   .sbox input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 6px 8px; background: #000; color: #f0e2b0; border: 2px solid #a08a50; }
   .sbox button { font: inherit; padding: 6px 10px; background: #2a2418; color: #f0e2b0; border: 2px solid #a08a50; cursor: pointer; }
-  .sbox ol { margin: 10px 0 0; padding: 0; list-style: none; }
-  .sbox li { display: flex; gap: 8px; padding: 1px 4px; }
-  .sbox li .n { width: 2ch; text-align: right; color: #5a5245; }
+  /* tabulka top 10 po arkádovsku: každý řádek jinou barvou, skóre s nulami */
+  .sbox ol { margin: 10px 0 0; padding: 0; list-style: none; font-family: "VT323", "Courier New", monospace; font-size: 22px; line-height: 1.15; }
+  .sbox li { display: flex; gap: 10px; padding: 0 4px; text-transform: uppercase; animation: rowIn .25s steps(3) both; animation-delay: var(--d, 0s); }
+  @keyframes rowIn { from { opacity: 0; transform: translateX(-12px); } }
+  .sbox li .n { width: 3ch; text-align: right; }
   .sbox li .j { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sbox li.me { background: #3a2a10; color: #ffd060; }
+  .sbox li .b { letter-spacing: 1px; }
+  .sbox li.hd { color: #60ffd0; font-size: 16px; animation: none; }
+  .sbox li:nth-child(2) { color: #ffd060; text-shadow: 0 0 8px #a07000; }
+  .sbox li:nth-child(3) { color: #e8e8f0; }
+  .sbox li:nth-child(4) { color: #e08040; }
+  .sbox li:nth-child(5) { color: #ff5050; } .sbox li:nth-child(6) { color: #ff9040; } .sbox li:nth-child(7) { color: #ffe060; }
+  .sbox li:nth-child(8) { color: #70ff70; } .sbox li:nth-child(9) { color: #60ffd0; } .sbox li:nth-child(10) { color: #60a0ff; } .sbox li:nth-child(11) { color: #d070ff; }
+  .sbox li.me { background: #3a2a10; color: #ffd060; animation: rowIn .25s steps(3) both var(--d, 0s), blink .5s steps(1) infinite 1s; }
   .sbox.bad { border-color: #a02020; }
   .sbox .sbad { margin-top: 10px; text-align: center; color: #ff5040; font-size: 16px; }
   .chbtn.tut { border-color: #a08a50; color: #f0e2b0; background: rgba(40,30,10,.7); }
@@ -194,11 +244,14 @@
 
 <div class="screen" id="board">
   <div id="boardClose">✕ ZAVŘÍT [ESC]</div>
-  <h1>Žebříček</h1>
+  <div class="hs">HIGH SCORE</div>
+  <div class="hsub">ŽEBŘÍČEK · TOP 10</div>
   <div id="boardTabs"></div>
   <div class="sbox" id="boardList"></div>
-  <div class="sub" style="margin:14px 0 0;font-size:14px">Do tabulky se zapíšeš po dohrání kapitoly. Celá hra = kapitoly 1 až 5 za sebou.</div>
+  <div id="boardHint">ZAPÍŠEŠ SE PO DOHRÁNÍ KAPITOLY<br><span class="blink" style="font-size:inherit;color:inherit">CELÁ HRA = KAPITOLY 1 AŽ 5 ZA SEBOU</span></div>
+  <div id="gallery"></div>
 </div>
+<div id="hiscore"><div class="burst"></div><div class="hs" id="hsBig">HIGH SCORE!</div><div id="hsSub"></div><div id="hsNum"></div><div id="hsSay"></div></div>
 
 <div class="screen" id="intro">
   <div class="story">
@@ -370,8 +423,72 @@ async function api(path, data) {
   return j;
 }
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const topList = top => top.length ? '<ol>' + top.map(r => `<li class="${r.ja ? 'me' : ''}"><span class="n">${r.poradi}.</span><span class="j">${esc(r.jmeno)}</span><span>${r.body}</span></li>`).join('') + '</ol>'
+// arkádová tabulka: řádky naskakují postupně (--d), skóre má šest míst s nulami
+const topList = top => top.length ? '<ol><li class="hd"><span class="n">#</span><span class="j">JMÉNO</span><span>SKÓRE</span></li>' +
+  top.map((r, i) => `<li class="${r.ja ? 'me' : ''}" style="--d:${(i * .09).toFixed(2)}s"><span class="n">${r.poradi}.</span><span class="j">${esc(r.jmeno)}</span><span class="b">${String(r.body).padStart(6, '0')}</span></li>`).join('') + '</ol>'
   : '<div class="snote">Tabulka je zatím prázdná.</div>';
+const sleep = ms => new Promise(res => setTimeout(res, ms));
+// arkádová znělka: [frekvence, začátek, délka]; za 1. místo delší a o tón výš
+function fanfare(first) {
+  const C = 523.3, E = 659.3, G = 784, C2 = 1046.5, D2 = 1174.7, E2 = 1318.5, G2 = 1568;
+  const notes = [[C, 0, .1], [E, .1, .1], [G, .2, .1], [C2, .3, .1], [G, .4, .1], [C2, .5, .7], [E2, .5, .7], [G2, .5, .7]];
+  if (first) notes.push([D2, 1.25, .1], [E2, 1.35, .1], [G2, 1.45, .1], [C2 * 2, 1.55, 1.2], [E2, 1.55, 1.2], [G2, 1.55, 1.2]);
+  for (const [freq, delay, dur] of notes) sfxTone(master, { freq, type: 'square', vol: .06, a: .005, dur, delay });
+  for (const [freq, delay] of [[130.8, .5], [98, .9], ...(first ? [[130.8, 1.55]] : [])]) sfxTone(master, { freq, type: 'triangle', vol: .2, dur: .6, delay });
+}
+// HIGH SCORE přes celou obrazovku. Čeká, až je tabulka vidět (v kapitole 5 až po titulcích), dva rekordy jdou po sobě.
+let hsQueue = Promise.resolve();
+function hiscoreBanner(el, r, title) {
+  hsQueue = hsQueue.then(async () => {
+    for (let t = 0; !el.getClientRects().length; t++) { if (!el.isConnected || t > 1500) return; await sleep(200); }
+    const box = document.getElementById('hiscore'), num = document.getElementById('hsNum');
+    document.getElementById('hsBig').textContent = 'HIGH SCORE!';
+    document.getElementById('hsSub').textContent = `${title.split(' · ')[0]} · ${r.poradi === 1 ? 'NOVÝ REKORD! 1.' : r.poradi + '.'} MÍSTO`;
+    document.getElementById('hsSay').textContent = '';
+    num.textContent = '000000';
+    box.classList.remove('out', 'bad'); box.classList.add('show');
+    fanfare(r.poradi === 1);
+    // body naskakují s cvakáním
+    for (let k = 1; k <= 20; k++) {
+      await sleep(55);
+      num.textContent = String(Math.round(r.body * k / 20)).padStart(6, '0');
+      sfxTone(master, { freq: 900 + k * 40, type: 'square', vol: .025, dur: .03 });
+    }
+    await sleep(r.poradi === 1 ? 2600 : 1800);
+    box.classList.add('out');
+    await sleep(500);
+    box.classList.remove('show', 'out');
+  });
+}
+// prohrávací zvuk: sestupné tóny a na konci bzučák
+function failSound() {
+  const notes = [[392, 0, .18], [370, .2, .18], [349, .4, .18], [330, .6, .9]];
+  for (const [freq, delay, dur] of notes) { sfxTone(master, { freq, type: 'square', vol: .07, dur, delay }); sfxTone(master, { freq: freq / 2, type: 'sawtooth', vol: .05, dur, delay }); }
+  sfxTone(master, { freq: 110, to: 40, type: 'sawtooth', vol: .15, dur: 1.4, delay: .6 });
+}
+// GAME OVER za sprosté jméno: body se odečtou na nulu a Bill se ozve
+async function penaltyBanner(body) {
+  await hsQueue;
+  const box = document.getElementById('hiscore'), num = document.getElementById('hsNum'), say = document.getElementById('hsSay');
+  document.getElementById('hsBig').textContent = 'GAME OVER';
+  document.getElementById('hsSub').textContent = 'SPROSTÁ SLOVA SEM NEPATŘÍ!';
+  say.textContent = '';
+  num.textContent = String(body).padStart(6, '0');
+  box.classList.remove('out'); box.classList.add('show', 'bad');
+  failSound();
+  await sleep(900);
+  for (let k = 19; k >= 0; k--) {
+    await sleep(55);
+    num.textContent = String(Math.round(body * k / 20)).padStart(6, '0');
+    sfxTone(master, { freq: 200 + k * 25, type: 'square', vol: .03, dur: .04 });
+  }
+  say.textContent = 'BILL: Tvoje skóre mažu. Zkus to znovu a slušně.';
+  sfxNoise(master, { freq: 180, q: 2, vol: .3, dur: .4 });
+  await sleep(3200);
+  box.classList.add('out');
+  await sleep(500);
+  box.classList.remove('show', 'out', 'bad');
+}
 async function scoreBox(parent, tabulka, title, s) {
   const el = document.createElement('div');
   el.className = 'sbox';
@@ -386,8 +503,9 @@ async function scoreBox(parent, tabulka, title, s) {
   const head = `<div class="stitle">${title}</div>` + r.rozpis.map(([k, v]) => `<div class="srow"><span>${esc(k)}</span><span>${v}</span></div>`).join('') +
     `<div class="stotal"><span>Celkem</span><span>${r.body}</span></div>`;
   if (!r.doTabulky) { el.innerHTML = head + topList(r.top) + `<div class="snote">Na tabulku ti chybělo ${r.chybi} bodů.</div>`; return; }
-  el.innerHTML = head + `<div class="srec">NOVÝ REKORD! ${r.poradi}. MÍSTO</div>` +
+  el.innerHTML = head + `<div class="srec">HIGH SCORE! ${r.poradi}. MÍSTO</div>` +
     '<form><input maxlength="12" placeholder="Zapiš své jméno" autocomplete="off"><button>ZAPSAT</button></form><div class="snote"></div>' + topList(r.top);
+  hiscoreBanner(el, r, title);
   const form = el.querySelector('form'), input = el.querySelector('input'), note = el.querySelector('.snote');
   input.focus();
   form.addEventListener('submit', async e => {
@@ -402,6 +520,7 @@ async function scoreBox(parent, tabulka, title, s) {
       track('sprosty-zapis');
       el.classList.add('bad');
       el.innerHTML = `<div class="stitle">${title}</div><div class="sbad">Sprostá slova sem nepatří.<br>Tvůj výsledek byl smazán.</div><div class="snote">Zkus to znovu a slušně.</div>`;
+      penaltyBanner(r.body);
       return;
     }
     if (z.zapsano) track('rekord-zapsan');
@@ -5483,6 +5602,293 @@ function updateTutorial(dt) {
 }
 $('tutBtn').addEventListener('click', e => { e.stopPropagation(); openTutorial(); });
 
+// KRVAVÝ NÁZEV: z písmen na titulní obrazovce sem tam steče kapka krve.
+// Dolní okraje písmen se najdou z obrysu textu (každé písmeno se překreslí na skryté plátno na své místo).
+(function bleedingTitle() {
+  const scr = $('title'), h1 = scr.querySelector('h1'), cv = document.createElement('canvas'), g = cv.getContext('2d');
+  cv.id = 'blood'; scr.appendChild(cv);
+  let edge = [], drips = [], size = 40, H = 0, dirty = true, nextT = 1.2, last = 0;
+  addEventListener('resize', () => { dirty = true; });
+  document.fonts?.ready.then(() => { dirty = true; });
+  function measure() {
+    const sr = scr.getBoundingClientRect(), r = h1.getBoundingClientRect(), cs = getComputedStyle(h1), dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = sr.width * dpr; cv.height = sr.height * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const off = document.createElement('canvas'); off.width = Math.ceil(r.width); off.height = Math.ceil(r.height);
+    const o = off.getContext('2d'), node = h1.firstChild, range = document.createRange();
+    o.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const asc = o.measureText('M').fontBoundingBoxAscent;
+    for (let i = 0; i < node.length; i++) {
+      range.setStart(node, i); range.setEnd(node, i + 1);
+      const c = range.getBoundingClientRect(); o.fillText(node.data[i], c.left - r.left, c.top - r.top + asc);
+    }
+    // pro každý sloupec nejnižší bod písmene: odtud krev kape
+    const px = o.getImageData(0, 0, off.width, off.height).data;
+    edge = [];
+    for (let x = 0; x < off.width; x++) for (let y = off.height - 1; y >= 0; y--) if (px[(y * off.width + x) * 4 + 3] > 160) { edge.push([r.left - sr.left + x, r.top - sr.top + y]); break; }
+    size = parseFloat(cs.fontSize); H = sr.height; drips = []; dirty = false;
+  }
+  function spawn() {
+    if (!edge.length || drips.filter(d => !d.done).length >= 3) return;
+    const [x, y] = edge[Math.random() * edge.length | 0];
+    if (drips.some(d => Math.abs(d.x - x) < size * .3)) return;   // dvě stružky ne přes sebe
+    drips.push({ x, y, len: 0, max: size * (.45 + Math.random() * .9), w: size * (.09 + Math.random() * .06), a: 1, done: false, dy: 0, vy: 0 });
+  }
+  function draw(d) {
+    const { x, y, len, w } = d, bead = w * (.5 + .35 * Math.min(1, len / d.max));
+    g.globalAlpha = d.a; g.fillStyle = '#b00000';
+    g.beginPath(); g.moveTo(x - w / 2, y - 2);
+    g.quadraticCurveTo(x - w * .2, y + len * .5, x - bead * .6, y + len);
+    g.lineTo(x + bead * .6, y + len); g.quadraticCurveTo(x + w * .2, y + len * .5, x + w / 2, y - 2); g.fill();
+    if (!d.done) { g.beginPath(); g.arc(x, y + len, bead, 0, 7); g.fill(); }
+    if (d.dy) {
+      // utržená kapka se při pádu protahuje
+      g.globalAlpha = 1; g.beginPath(); g.ellipse(x, d.dy, bead * .8, bead * (1 + Math.min(2, d.vy / 600)), 0, 0, 7); g.fill();
+    }
+    g.globalAlpha = d.a * .6; g.fillStyle = '#ff6050';
+    g.beginPath(); g.arc(x - bead * .3, (d.dy || y + len) - bead * .3, bead * .25, 0, 7); g.fill();
+    g.globalAlpha = 1;
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+    if (!scr.classList.contains('show')) return;
+    if (dirty) measure();
+    if ((nextT -= dt) <= 0) { spawn(); nextT = .9 + Math.random() * 2.4; }
+    for (const d of drips) {
+      if (!d.done) {
+        // stružka se natahuje čím dál pomaleji, pak se kapka utrhne
+        d.len += Math.max(size * .03, (d.max - d.len) * .7) * dt;
+        if (d.len >= d.max) { d.done = true; d.dy = d.y + d.len; }
+      } else {
+        if (d.dy) { d.vy += 1400 * dt; d.dy += d.vy * dt; if (d.dy > H) d.dy = 0; }
+        d.a -= dt / 7;   // stružka na písmenu pomalu zasychá
+      }
+    }
+    drips = drips.filter(d => d.a > 0);
+    g.clearRect(0, 0, cv.width, cv.height);
+    drips.forEach(draw);
+  }
+  requestAnimationFrame(frame);
+})();
+
+// GALERIE NEPŘÁTEL u žebříčku: pixelové sprity, protože 3D postavy se stavějí jen ve své kapitole.
+// Znak = barva z palety, '.' je průhledně. f2 = řádky, které jsou ve druhém snímku jiné, pal2 = barvy, které ve druhém snímku blikají.
+// Neobjevené postavy (kapitola ještě není odemčená) jsou jen černý stín s ???.
+const SPRITES = [
+  { jmeno: 'BILL', kap: 1, pal: { k: '#2a2222', h: '#0c0a0a', r: '#6a1010', g: '#60ffd0', s: '#7a8276', x: '#201818', w: '#a49e90', i: '#5a1010', p: '#4a4234', b: '#111' }, pal2: { g: '#d0fff0' },
+    rows: [
+      '......kkkk......',
+      '......kkkk......',
+      '......rgrr......',
+      '....hhhhhhhh....',
+      '.....ssssss.....',
+      '.....xsxxsx.....',
+      '.....ssssss.....',
+      '.....sxxxxs.....',
+      '......ssss......',
+      '....wwwwwwww....',
+      '...wwwwwwwwww...',
+      '...wwiwiwiwww...',
+      '...wwwwwwwwww...',
+      '...swwwwwwwws...',
+      '...s.pppppp.s...',
+      '...s.pppppp.s...',
+      '.....pp..pp.....',
+      '.....pp..pp.....',
+      '.....pp..pp.....',
+      '....bbb..bbb....',
+    ],
+    f2: { 17: '....pp....pp....', 18: '....pp....pp....', 19: '...bbb....bbb...' } },
+  { jmeno: 'ZRZEK', kap: 2, pal: { H: '#5a2878', R: '#3a1650', o: '#e8601a', f: '#d8b8a0', e: '#e080ff', s: '#6a4420', O: '#c050ff', b: '#111', x: '#f0c0ff' }, pal2: { O: '#f0b0ff', e: '#ffffff' },
+    rows: [
+      '.......H........',
+      '......HHH.......',
+      '......HHH....OO.',
+      '.....HHHHH...OO.',
+      '...HHHHHHHHH..s.',
+      '.....oeffeo...s.',
+      '.....offffo...s.',
+      '.....oooooo...s.',
+      '......oooo....s.',
+      '....RRRooRRR..s.',
+      '...RRRRRRRRRRfs.',
+      '...RRRRRRRRR..s.',
+      '...fRRRRRRRR..s.',
+      '....RRRRRRRR..s.',
+      '....RRRRRRRR..s.',
+      '....RRRRRRRR..s.',
+      '...RRRRRRRRRR.s.',
+      '...RRRRRRRRRR.s.',
+      '...bb.....bb..s.',
+    ],
+    f2: { 1: '......HHH...x..x', 3: '.....HHHHH..xOOx', 16: '..RRRRRRRRRR..s.', 17: '..RRRRRRRRRRR.s.', 18: '..bb.....bb...s.' } },
+  { jmeno: 'BÍLÝ PES', kap: 2, pal: { W: '#eeeae0', w: '#b8b0a0', e: '#ffa020', n: '#111', m: '#400808', t: '#fffff0' }, pal2: { e: '#ffe060' },
+    rows: [
+      '..........w.w...',
+      '.........WWWWW..',
+      '.........WeWWWW.',
+      'w........WWWWWnn',
+      '.w.......WWmtmt.',
+      '..WWWWWWWWWWWW..',
+      '.WWWWWWWWWWWWW..',
+      '.WWWWWWWWWWWW...',
+      '.wWWWWWWWWWWw...',
+      '.WW.WW...WW.WW..',
+      '.WW.WW...WW.WW..',
+      '.ww.ww...ww.ww..',
+    ],
+    f2: { 2: 'w........WeWWWW.', 3: '.w.......WWWWWnn', 4: '..w......WWmmmm.', 9: '..WW.WW.WW..WW..', 10: '.WW...WWW....WW.', 11: '.ww...ww.....ww.' } },
+  { jmeno: 'BILLY', kap: 3, pal: { h: '#1a1212', s: '#9aa298', w: '#f4f8f4', d: '#3a2a2a', m: '#200808', c: '#b0a0a0', p: '#3a2a2a' },
+    rows: [
+      '.....hhhhhh.....',
+      '....hhhhhhhh....',
+      '....hhsssshh....',
+      '....hswsswsh....',
+      '....hsdssdsh....',
+      '....hssmmssh....',
+      '....hhsssshh....',
+      '...hhh.ss.hhh...',
+      '...hhcccccchh...',
+      '.ssccccccccccss.',
+      '.s..cccccccc..s.',
+      '....cccccccc....',
+      '....cccccccc....',
+      '....pppppppp....',
+      '.....pp..pp.....',
+      '.....ss..ss.....',
+      '.....ss..ss.....',
+      '....sss..sss....',
+    ],
+    f2: { 9: 's.cccccccccccc.s', 10: '...scccccccccs..', 14: '....pp....pp....', 15: '....ss....ss....', 16: '....ss....ss....', 17: '...sss....sss...' } },
+  { jmeno: 'HALUCINACE', kap: 4, up: 4, bob: 1, pal: { w: '#5a1a1a', b: '#3a1418', e: '#ff3a10', k: '#7a6040', t: '#2a1010' }, pal2: { e: '#ffb040' },
+    rows: [
+      'ww............ww',
+      'www..........www',
+      '.www...bb...www.',
+      '..www.bbbb.www..',
+      '...wwbebbebww...',
+      '....wbbkkbbw....',
+      '.....bbkkbb.....',
+      '.....bbbbbb.....',
+      '......bbbb......',
+      '.......tt.......',
+      '......t..t......',
+    ],
+    f2: { 0: '................', 1: '................', 2: '.......bb.......', 3: '......bbbb......', 4: '.wwwwbebbebwwww.', 5: 'wwww.bbkkbb.wwww', 6: 'ww...bbkkbb...ww' } },
+  { jmeno: 'MEDŘICH BEDŘICH', kap: 'les', pal: { F: '#6a4428', e: '#ff3010', n: '#111', c: '#fffff0' }, pal2: { e: '#ff8060' },
+    rows: [
+      '......FFFF..........',
+      '....FFFFFFFF....FF..',
+      '..FFFFFFFFFFFF.FFFF.',
+      '.FFFFFFFFFFFFFFFFeFF',
+      '.FFFFFFFFFFFFFFFFFFn',
+      '.FFFFFFFFFFFFFFFFcc.',
+      '.FFFFFFFFFFFFFFF....',
+      '..FFFFFFFFFFFFFF....',
+      '..FFF.FFF..FFF.FFF..',
+      '..FFF.FFF..FFF.FFF..',
+      '..FFF.FFF..FFF.FFF..',
+      '..ccc.ccc..ccc.ccc..',
+    ],
+    f2: { 5: '.FFFFFFFFFFFFFFFFc.c', 8: '..FFF..FFF.FFF..FFF.', 9: '.FFF...FFFFFF...FFF.', 10: '.FFF....FFFF....FFF.', 11: '.ccc....cccc....ccc.' } },
+  { jmeno: 'KRNEC', kap: 'les', pal: { F: '#5a4030', d: '#2e2018', e: '#ff5020', n: '#a06060', t: '#fffff0' }, pal2: { e: '#ffa060' },
+    rows: [
+      '...d.d.d.d.d......',
+      '..dddddddddddd.F..',
+      '.FFFFFFFFFFFFFFFF.',
+      'dFFFFFFFFFFFFFeFFF',
+      '.FFFFFFFFFFFFFFFnn',
+      '.FFFFFFFFFFFFFFt..',
+      '..FFFFFFFFFFFFF...',
+      '..FF.FF...FF.FF...',
+      '..dd.dd...dd.dd...',
+    ],
+    f2: { 7: '...FF.FF.FF..FF...', 8: '..dd...dddd...dd..' } },
+  { jmeno: 'ARNOŠT', kap: 'les', pal: { F: '#74747c', d: '#44444c', e: '#ffe040', n: '#111' }, pal2: { e: '#ffffa0' },
+    rows: [
+      '..............d.d.',
+      '.............FFFF.',
+      'd............FeFFF',
+      '.d..........FFFFFn',
+      '..FFFFFFFFFFFFFF..',
+      '..FFFFFFFFFFFF....',
+      '...FFFFFFFFFF.....',
+      '...F.F....F.F.....',
+      '...F.F....F.F.....',
+      '...F.F....F.F.....',
+      '...d.d....d.d.....',
+    ],
+    f2: { 2: '.d...........FeFFF', 3: 'd...........FFFFFn', 7: '..F...F..F...F....', 8: '..F...F..F...F....', 9: '.F.....FF.....F...', 10: '.d.....dd.....d...' } },
+  { jmeno: 'DRZEK', kap: 5, pal: { r: '#d02020', h: '#5a3a1e', s: '#e0b090', b: '#2a1a10', w: '#f4f0e8', k: '#000', m: '#5a0a0a', t: '#f0f0e0', p: '#e86080', y: '#e0a020', O: '#3a5aa0', K: '#111' },
+    rows: [
+      '.....rrrrrr.....',
+      '....hrrrrrrh....',
+      '....sbssssss....',
+      '....swkssbbs....',
+      '....ssssswks....',
+      '....smmmmmms....',
+      '....ssttttss....',
+      '.....ssssss.....',
+      '...yyOyyyyOyy...',
+      '..yyyOOOOOOyyy..',
+      '..ss.OOOOOO.ss..',
+      '..s..OOOOOO..s..',
+      '.....OOOOOO.....',
+      '.....OO..OO.....',
+      '.....OO..OO.....',
+      '.....OO..OO.....',
+      '....KKK..KKK....',
+    ],
+    f2: { 6: '....ssppppss....', 7: '.....ssppss.....', 14: '....OO....OO....', 15: '....OO....OO....', 16: '...KKK....KKK...' } },
+  { jmeno: 'MRZEK', kap: 5, pal: { g: '#7a8a66', G: '#141008', y: '#ffd040', r: '#6a1010', m: '#2a0404', t: '#d8d0a0', a: '#5a3418', p: '#3a2e22', k: '#111' }, pal2: { y: '#fff8a0' },
+    rows: [
+      '.......ggg........',
+      '....gggggggg......',
+      '...gGGgggGgg......',
+      '...GyGgrgyGg......',
+      '...gggggrggg......',
+      '...gmmmmmmmg......',
+      '...gtmtmtmtg......',
+      '..gggggggggggg....',
+      '.ggggaaaaaagggg...',
+      '.ggg.aaaaaa..gg...',
+      'ggg..aaaaaa..g....',
+      'ggg..aaaaaa..g....',
+      'gggg.pppppp.......',
+      'gggg.pp...pp......',
+      'ggg..pp...pp......',
+      'ggg..pp...pp......',
+      'gggg.kkk..kkk.....',
+    ],
+    f2: { 13: 'gggg..pp.pp.......', 14: 'ggg...pp.pp.......', 15: 'ggg...pp.pp.......', 16: 'gggg.kkk.kkk......' } },
+];
+// les zná jen ten, kdo z rogala spadl (mb:les v sessionStorage se po lese maže, proto vlastní trvalý příznak)
+if (CH45) { try { localStorage.setItem('mb:videl-les', '1'); } catch (e) { /* bez úložiště */ } }
+const spriteKnown = s => s.kap === 'les' ? (DEBUG || (() => { try { return localStorage.getItem('mb:videl-les') === '1'; } catch (e) { return false; } })()) : isUnlocked(s.kap);
+function drawSprite(cv, s, f) {
+  const g = cv.getContext('2d'), known = s.known;
+  const rows = s.rows.map((r, i) => (f && s.f2?.[i]) || r), pal = f ? { ...s.pal, ...s.pal2 } : s.pal;
+  const ox = (cv.width - rows[0].length) >> 1, oy = cv.height - rows.length - (s.up || 0) + (f ? s.bob || 0 : 0);
+  g.clearRect(0, 0, cv.width, cv.height);
+  rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== '.') { g.fillStyle = known ? pal[r[x]] : '#2a2620'; g.fillRect(ox + x, oy + y, 1, 1); } });
+}
+$('gallery').innerHTML = SPRITES.map(() => '<div class="gch"><canvas width="20" height="20"></canvas><b></b><i></i></div>').join('');
+const galleryCanvases = [...$('gallery').querySelectorAll('canvas')];
+function fillGallery() {
+  [...$('gallery').children].forEach((el, i) => {
+    const s = SPRITES[i]; s.known = spriteKnown(s);
+    el.classList.toggle('x', !s.known);
+    el.querySelector('b').textContent = s.known ? s.jmeno : '???';
+    el.querySelector('i').textContent = s.kap === 'les' ? 'LES' : 'KAP ' + s.kap;
+    drawSprite(galleryCanvases[i], s, 0);
+  });
+}
+// postavy přešlapují, každá v jiném rytmu; běží jen při otevřeném žebříčku
+let galleryTimer = 0, galleryTick = 0;
+function animateGallery(on) {
+  clearInterval(galleryTimer);
+  if (on) galleryTimer = setInterval(() => { galleryTick++; SPRITES.forEach((s, i) => drawSprite(galleryCanvases[i], s, (galleryTick + (i % 3)) >> 1 & 1)); }, 160);
+}
 // ŽEBŘÍČEK z titulní obrazovky: všechny tabulky kdykoli, celá hra první
 const BOARD_TABS = [['hra' + CHAPTERS, 'CELÁ HRA'], ...Array.from({ length: CHAPTERS }, (_, i) => ['kap' + (i + 1), 'KAP ' + (i + 1)])];
 let boardTab = BOARD_TABS[0][0], boardReq = 0;
@@ -5490,6 +5896,8 @@ $('boardTabs').innerHTML = BOARD_TABS.map(([t, name]) => `<div data-t="${t}">${n
 async function showBoard(t) {
   boardTab = t;
   for (const el of $('boardTabs').children) el.classList.toggle('on', el.dataset.t === t);
+  // v galerii svítí nepřátelé vybrané kapitoly (ke kapitole 4 patří i les), u celé hry všichni
+  [...$('gallery').children].forEach((el, i) => { const k = SPRITES[i].kap; el.classList.toggle('on', t === 'kap' + k || (t === 'kap4' && k === 'les') || t.startsWith('hra')); });
   const req = ++boardReq, list = $('boardList');
   list.innerHTML = '<div class="snote">Načítám…</div>';
   let top;
@@ -5498,14 +5906,22 @@ async function showBoard(t) {
     if (!r.ok) throw new Error(r.status);
     ({ top } = await r.json());
   } catch (e) { if (req === boardReq) list.innerHTML = '<div class="snote">Žebříček teď není dostupný.</div>'; return; }
-  if (req === boardReq) list.innerHTML = topList(top);
+  if (req !== boardReq) return;
+  list.innerHTML = topList(top);
+  top.forEach((_, i) => sfxTone(master, { freq: 440 * 2 ** (i / 6), type: 'square', vol: .025, dur: .05, delay: i * .09 }));   // řádky pípají, jak naskakují
 }
-function openBoard() { state = 'board'; showScreen('board'); trackOnce('zebricek', 'zebricek'); showBoard(boardTab); }
-function closeBoard() { state = 'title'; showScreen('title'); }
+function openBoard() {
+  state = 'board'; showScreen('board'); trackOnce('zebricek', 'zebricek');
+  // vhozená mince
+  sfxTone(master, { freq: 988, type: 'square', vol: .06, dur: .08 }); sfxTone(master, { freq: 1319, type: 'square', vol: .06, dur: .5, delay: .08 });
+  fillGallery(); animateGallery(true); showBoard(boardTab);
+}
+function closeBoard() { animateGallery(false); state = 'title'; showScreen('title'); }
 if (!API) $('lbBtn').style.display = 'none';
 $('lbBtn').addEventListener('click', e => { e.stopPropagation(); initAudio(); openBoard(); });
 $('boardTabs').addEventListener('click', e => { e.stopPropagation(); if (e.target.dataset.t) showBoard(e.target.dataset.t); });
 $('boardList').addEventListener('click', e => e.stopPropagation());
+$('gallery').addEventListener('click', e => e.stopPropagation());
 $('board').addEventListener('click', () => { if (state === 'board') closeBoard(); });
 $('tutorial').addEventListener('click', () => { if (state === 'tutorial') tutorialNext(); });
 $('tutPrev').addEventListener('click', e => { e.stopPropagation(); showSlide(tut.i - 1); });
@@ -5627,7 +6043,7 @@ addEventListener('keydown', e => {
 // DEBUG MENU (?debug): přehrání kapitol, cutscén a předělových obrazovek
 // Scéna z jiné kapitoly se otevře přes ?kapitola=N&debug&scena=… a spustí se prvním klikem.
 // ===================================================================
-const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', tutorial: 'tutoriál', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let', 'cutscéna: blesk', 'cutscéna: útěk', 'cutscéna: továrna'), vyhra: 'výhra', prohra: 'prohra' };
+const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', tutorial: 'tutoriál', vyleceni: 'vyléčení Billa', cutscena: byCh('cutscéna: dveře', 'cutscéna: Zrzek', 'cutscéna: let', 'cutscéna: blesk', 'cutscéna: útěk', 'cutscéna: továrna'), vyhra: 'výhra', prohra: 'prohra', trest: 'trest za sprosté jméno' };
 const DEBUG_ONLY_CH = { vyleceni: 1 };   // scény, které má jen jedna kapitola
 function debugScene(name) {
   if (cut) return;   // cutscénu nejdřív nech doběhnout nebo ji přeskoč
@@ -5643,6 +6059,12 @@ function debugScene(name) {
     lock(); giveCure();
   }
   else if (name === 'cutscena') { if (CHAPTER === 1) { giveCure(); startDoorScene(); } else debugFinish(); }
+  else if (name === 'trest') {
+    // ukázka trestu za sprosté jméno, bez serveru
+    state = 'winScreen'; hud(false); showScreen('win');
+    $('score').innerHTML = '<div class="sbox bad"><div class="stitle">KAPITOLA 1 · ŽEBŘÍČEK</div><div class="sbad">Sprostá slova sem nepatří.<br>Tvůj výsledek byl smazán.</div><div class="snote">Zkus to znovu a slušně.</div></div>';
+    penaltyBanner(1840);
+  }
   else if (name === 'vyhra') { if (CH5) return showCredits(); if (CHAPTER === 1) giveCure(); state = 'winScreen'; hud(false); showScreen('win'); }
   else if (name === 'prohra') {
     if (CH5) caught('Drzek tě chytil a vyplázl na tebe jazyk. Bléééé!', drzek, 'Drzek tě dostal');
