@@ -58,10 +58,28 @@
   #dbgMenu { position: fixed; left: 12px; bottom: 12px; padding: 8px 10px; background: rgba(0,20,0,.85); border: 1px solid #3a7a3a; color: #7f7; font-size: 12px; line-height: 1.9; text-align: left; cursor: default; }
   #dbgMenu a { color: #cfc; margin-left: 8px; cursor: pointer; text-decoration: underline; }
   #dbgMenu a:hover { color: #fff; }
-  .chbtn { display: inline-block; margin: 18px 6px 0; padding: 8px 16px; border: 2px solid #6a3a8a; color: #d9a0ff; font-size: 16px; letter-spacing: 2px; background: rgba(40,10,60,.6); }
-  .chbtn:hover { background: rgba(80,20,110,.8); }
-  .chbtn.lb { border-color: #a08a50; color: #f0e2b0; background: rgba(40,30,10,.7); }
-  .chbtn.lb:hover { background: rgba(80,60,20,.85); }
+  /* titulní obrazovka: uprostřed hra, vpravo nahoře žebříček, dole výběr kapitol */
+  #title { justify-content: flex-start; overflow-y: auto; padding-bottom: 14px; }
+  #title .tmain { flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 0 16px; }
+  #title .tfoot { width: 100%; flex: none; }
+  #lbBtn { position: absolute; top: 16px; right: 16px; z-index: 1; padding: 10px 12px 8px; border: 2px solid #a08a50; background: rgba(0,0,0,.6); text-align: right; }
+  #lbBtn .hs { font-size: 11px; letter-spacing: 1px; text-shadow: 2px 2px 0 #a00000; }
+  #lbBtn:hover { border-color: #ffd060; box-shadow: 0 0 14px rgba(255,208,96,.4); }
+  #lbTop { font-family: "VT323", monospace; font-size: 18px; color: #a59a80; margin-top: 4px; }
+  #lbTop:empty { display: none; }
+  #lbTop b { color: #ffd060; font-weight: normal; }
+  #tutBtn { margin-top: 16px; font-size: 14px; letter-spacing: 1px; color: #a59a80; text-decoration: underline dashed #5a5245; text-underline-offset: 4px; }
+  #tutBtn:hover { color: #f0e2b0; text-decoration-color: #a08a50; }
+  #tutBtn b { color: #e6c46a; font-weight: normal; }
+  #chapters { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chtile { width: 128px; padding: 7px 6px 6px; border: 2px solid #3a3328; background: rgba(0,0,0,.55); color: #a59a80; }
+  .chtile .chn { font-family: "Press Start 2P", monospace; font-size: 9px; letter-spacing: 1px; color: #6a6050; }
+  .chtile .chname { margin-top: 5px; font-family: "VT323", monospace; font-size: 19px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chtile.open:hover { border-color: #a08a50; color: #f0e2b0; }
+  .chtile.on { border-color: #e6c46a; color: #ffd060; background: rgba(40,30,10,.75); cursor: default; box-shadow: 0 0 12px rgba(230,196,106,.3); }
+  .chtile.on .chn { color: #e6c46a; }
+  .chtile.lock { opacity: .4; cursor: default; }
+  @media (max-width: 700px) { .chtile { width: calc(33% - 8px); box-sizing: border-box; } .chtile .chname { white-space: normal; } #lbBtn { top: 10px; right: 10px; } #title .tmain { padding-top: 64px; } }
   /* žebříček jako stará arkáda: blikající HIGH SCORE, barevné řádky, galerie nepřátel */
   #board { background: #000 repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px); justify-content: safe center; overflow-y: auto; padding-top: 64px; }
   /* Press Start 2P neumí háčky a čárky, české texty jsou proto ve VT323 */
@@ -118,7 +136,7 @@
   .sub { font-size: 18px; color: #a59a80; margin-bottom: 28px; }
   .controls { font-size: 14px; line-height: 1.8; color: #9c927a; margin-bottom: 28px; }
   .controls b { color: #e0d2a8; }
-  .credit { position: absolute; bottom: 20px; left: 0; right: 0; font-size: 14px; color: #8a8068; letter-spacing: 1px; }
+  .credit { font-size: 14px; color: #8a8068; letter-spacing: 1px; }
   .credit b { color: #e6c46a; }
   .blink { font-size: 20px; color: #e8d9a8; animation: blink 1.4s infinite; }
   @keyframes blink { 50% { opacity: .25; } }
@@ -171,8 +189,6 @@
   .sbox li.me { background: #3a2a10; color: #ffd060; animation: rowIn .25s steps(3) both var(--d, 0s), blink .5s steps(1) infinite 1s; }
   .sbox.bad { border-color: #a02020; }
   .sbox .sbad { margin-top: 10px; text-align: center; color: #ff5040; font-size: 16px; }
-  .chbtn.tut { border-color: #a08a50; color: #f0e2b0; background: rgba(40,30,10,.7); }
-  .chbtn.tut:hover { background: rgba(80,60,20,.85); }
   #tutorial { background: linear-gradient(transparent 55%, rgba(0,0,0,.75)); justify-content: flex-end; }
   #tutClose, #boardClose { position: absolute; top: 16px; right: 16px; font-size: 14px; color: #a59a80; letter-spacing: 2px; padding: 6px 10px; border: 2px solid #3a3328; background: rgba(0,0,0,.55); }
   .tpanel { width: min(640px, 100%); border: 2px solid #3a3328; background: rgba(8,6,3,.88); padding: 14px 18px 12px; text-align: left; cursor: default; }
@@ -225,6 +241,8 @@
 </div>
 
 <div class="screen show" id="title">
+  <div id="lbBtn"><div class="hs">🏆 HIGH SCORE</div><div id="lbTop"></div></div>
+  <div class="tmain">
   <h1>Mrtvolný Bill</h1>
   <div class="chno">Kapitola 1</div>
   <div class="chapter">Vila</div>
@@ -236,10 +254,12 @@
     Hraj se sluchátky.
   </div>
   <div class="blink">KLIKNI PRO START</div>
-  <div class="chbtn tut" id="tutBtn">? TUTORIÁL: JAK NA TUHLE KAPITOLU</div>
-  <div class="chbtn lb" id="lbBtn">🏆 ŽEBŘÍČEK</div>
-  <div id="chapters"></div>
-  <div class="credit">Hru vymyslel a vytvořil <b>Olaf</b></div>
+  <div id="tutBtn"></div>
+  </div>
+  <div class="tfoot">
+    <div id="chapters"></div>
+    <div class="credit">Hru vymyslel a vytvořil <b>Olaf</b></div>
+  </div>
 </div>
 
 <div class="screen" id="board">
@@ -5929,14 +5949,22 @@ $('tutNext').addEventListener('click', e => { e.stopPropagation(); tutorialNext(
 $('tutClose').addEventListener('click', e => { e.stopPropagation(); closeTutorial(false); });
 for (const el of [$('tutorial').querySelector('.tpanel')]) el.addEventListener('click', e => { if (e.target === el) e.stopPropagation(); });
 
-// výběr z odemčených kapitol
+// lišta kapitol dole: aktuální svítí, odemčené jdou otevřít, zamčené jsou bez názvu (žádné spoilery)
+const TILE_NAMES = ['', 'VILA', 'ZRZEK ČARODĚJ', 'PŮDA', 'HALUCINACE', 'TOVÁRNA'];
 for (let n = 1; n <= CHAPTERS; n++) {
-  if (n === CHAPTER || !isUnlocked(n)) continue;
-  const b = document.createElement('div'); b.className = 'chbtn';
-  b.textContent = `${n < CHAPTER ? '◀' : '▶'} KAPITOLA ${n}: ${CHAPTER_NAMES[n]}`;
-  b.addEventListener('click', e => { e.stopPropagation(); location.href = chapterUrl(n); });
+  const open = isUnlocked(n), b = document.createElement('div');
+  b.className = 'chtile ' + (n === CHAPTER ? 'on' : open ? 'open' : 'lock');
+  b.innerHTML = `<div class="chn">${n === CHAPTER ? '▶ ' : ''}KAP ${n}</div><div class="chname">${open ? TILE_NAMES[n] : '🔒 ???'}</div>`;
+  b.addEventListener('click', e => { e.stopPropagation(); if (open && n !== CHAPTER) location.href = chapterUrl(n); });
   $('chapters').appendChild(b);
 }
+// tutoriál k právě vybrané kapitole
+$('tutBtn').innerHTML = `? Jak na to: tutoriál ke kapitole <b>${esc($('title').querySelector('.chno').textContent.replace('Kapitola ', ''))} · ${esc($('title').querySelector('.chapter').textContent)}</b>`;
+// vpravo nahoře vedoucí hráč téhle kapitoly, ať je koho překonat
+if (API) fetch(`${API}/tabulka?t=kap${CHAPTER}&o=${OBTIZNOST}`).then(r => r.ok ? r.json() : null).then(j => {
+  const r = j?.top?.[0];
+  if (r) $('lbTop').innerHTML = `KAP ${CHAPTER} · 1. ${esc(r.jmeno.toUpperCase())} <b>${String(r.body).padStart(6, '0')}</b>`;
+}).catch(() => { /* bez žebříčku se nic neukáže */ });
 
 $('title').addEventListener('click', () => {
   initAudio();
