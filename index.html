@@ -206,6 +206,15 @@
   .tpanel .tdots { display: flex; gap: 6px; }
   .tpanel .tdots i { width: 8px; height: 8px; background: #3a3328; }
   .tpanel .tdots i.on { background: #e6c46a; }
+  /* obtížnost: řada tlačítek na titulní obrazovce a v žebříčku */
+  #diffs, #boardDiffs { display: flex; justify-content: center; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  #diffs .dl { font-size: 12px; letter-spacing: 2px; color: #8a8068; margin-right: 4px; }
+  .diff { padding: 6px 10px 5px; border: 2px solid #3a3328; background: rgba(0,0,0,.55); color: #a59a80; font-family: "Press Start 2P", monospace; font-size: 9px; letter-spacing: 1px; cursor: pointer; }
+  .diff:hover { border-color: #a08a50; color: #f0e2b0; }
+  .diff.on { border-color: #e6c46a; color: #ffd060; background: rgba(40,30,10,.75); box-shadow: 0 0 10px rgba(230,196,106,.3); cursor: default; }
+  .diff.x { color: #ff5040; }
+  .diff.x.on { border-color: #ff3020; color: #ff5040; box-shadow: 0 0 14px rgba(255,48,32,.5); animation: blink 1s steps(1) infinite; }
+  #boardDiffs .diff { font-size: 8px; padding: 5px 8px 4px; }
   /* sezónní eventy: dlaždice na titulní obrazovce, hádání dárku, konfety */
   #events { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .chtile.ev { width: 200px; }
@@ -288,6 +297,7 @@
   <div id="tutBtn"></div>
   </div>
   <div class="tfoot">
+    <div id="diffs"></div>
     <div id="events"></div>
     <div id="chapters"></div>
     <div class="credit">Hru vymyslel a vytvořil <b>Olaf</b></div>
@@ -299,6 +309,7 @@
   <div class="hs">HIGH SCORE</div>
   <div class="hsub">ŽEBŘÍČEK · TOP 10</div>
   <div id="boardTabs"></div>
+  <div id="boardDiffs"></div>
   <div class="sbox" id="boardList"></div>
   <div id="boardHint">ZAPÍŠEŠ SE PO DOHRÁNÍ KAPITOLY<br><span class="blink" style="font-size:inherit;color:inherit">CELÁ HRA = KAPITOLY 1 AŽ 5 ZA SEBOU</span></div>
   <div id="gallery"></div>
@@ -451,7 +462,19 @@ function trackOnce(key, path, title) {
 // Během hry se nic neukazuje. Po dohrání kapitoly se pošlou surová čísla, server vrátí body a top 10.
 // ===================================================================
 const API = DEBUG ? 'http://localhost:8787' : 'https://mrtvolnybill-zebricek.mrtvolnybill.workers.dev';   // Worker (leaderboard/README.md), v debugu lokální
-const OBTIZNOST = 'lehka';                          // obtížnosti zatím nejsou (docs/backlog.md)
+// OBTÍŽNOSTI: volí se na titulní obrazovce, pamatuje si je localStorage. NORMAL je původní hra (na serveru se jmenuje „lehka“,
+// ať zůstanou staré rekordy). Násobič bodů počítá server (leaderboard/worker.js), každá obtížnost má vlastní top 10.
+// zrak a sluch = dosah, na který nepřátelé hráče vidí a slyší; rychlost = rychlost nepřátel; kletba = jak rychle Zrzkova kletba roste;
+// zasah = kolik zdraví ubere halucinace v kapitole 4; vanoce = [sekund na hledání, postih za chycení]; paprsky = Halloween.
+const OBTIZNOSTI = [
+  { k: 'ultra', name: 'ULTRA EASY', zrak: .55, sluch: .5, rychlost: .75, kletba: .5, zasah: .2, vanoce: [300, 15], paprsky: 6 },
+  { k: 'easy', name: 'EASY', zrak: .75, sluch: .75, rychlost: .88, kletba: .75, zasah: .25, vanoce: [240, 20], paprsky: 5 },
+  { k: 'lehka', name: 'NORMAL', zrak: 1, sluch: 1, rychlost: 1, kletba: 1, zasah: 1 / 3, vanoce: [180, 30], paprsky: 3 },
+  { k: 'hard', name: 'HARD', zrak: 1.2, sluch: 1.25, rychlost: 1.12, kletba: 1.3, zasah: .5, vanoce: [150, 40], paprsky: 2 },
+  { k: 'xtreme', name: 'XTREME', zrak: 1.4, sluch: 1.5, rychlost: 1.25, kletba: 1.6, zasah: 1, vanoce: [120, 50], paprsky: 1 },
+];
+const D = OBTIZNOSTI.find(o => { try { return o.k === localStorage.getItem('mb:obtiznost'); } catch (e) { return false; } }) || OBTIZNOSTI[2];
+const OBTIZNOST = D.k;
 const stats = { cas: 0, honicky: 0, zasahy: 0, done: false };
 let wasChase = false;
 const PROHRY_KEY = 'mb:prohry' + CHAPTER;
@@ -480,8 +503,8 @@ function chapterDone() {
   box.innerHTML = '';
   if (!API) return;
   if (CH45) box.innerHTML = '<div class="sbox"><div class="stitle">KAPITOLA 4 · ŽEBŘÍČEK</div>Les je trest: za kapitolu 4 nejsou žádné body. Příště doleť!</div>';
-  else scoreBox(box, 'kap' + CHAPTER, `KAPITOLA ${CHAPTER} · ŽEBŘÍČEK`, s);
-  if (CHAPTER === CHAPTERS && run?.k.length === CHAPTERS) scoreBox(box, 'hra' + CHAPTERS, 'CELÁ HRA · ŽEBŘÍČEK', { kapitoly: run.k });
+  else scoreBox(box, 'kap' + CHAPTER, `KAPITOLA ${CHAPTER} · ${D.name}`, s);
+  if (CHAPTER === CHAPTERS && run?.k.length === CHAPTERS) scoreBox(box, 'hra' + CHAPTERS, `CELÁ HRA · ${D.name}`, { kapitoly: run.k });
 }
 async function api(path, data) {
   const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
@@ -2270,6 +2293,7 @@ function actorTurnTo(a, target, dt, rate) {
   a.yaw += Math.max(-rate * dt, Math.min(rate * dt, d));
 }
 function actorMove(a, nx, nz, speed, dt) {
+  speed *= D.rychlost;   // obtížnost zrychlí nebo zpomalí všechny nepřátele
   a.pos.x += nx * speed * dt; a.pos.z += nz * speed * dt;
   collideCircle(a.pos, .35);
   actorTurnTo(a, Math.atan2(nx, nz), dt, 7);
@@ -2309,7 +2333,7 @@ function billSeesPlayer() {
   if (player.flash) range = 16;
   if (player.crouch && !player.flash) range = 6.5;
   else if (player.crouch) range = 12;
-  return billSeesPoint(player.pos, range, .55);
+  return billSeesPoint(player.pos, range * D.zrak, .55);
 }
 function billSetState(s) {
   if (bill.state === s) return;
@@ -2330,6 +2354,7 @@ function billInvestigate(p) {
   if (billSetGoal(p)) { billSetState('investigate'); bill.look = 0; }
 }
 function makeNoise(p, radius) {
+  radius *= D.sluch;   // obtížnost: jak daleko je hluk slyšet
   if (CH5) return factoryHear(p, radius);
   if (CH45) return forestHear(p, radius);
   if (CH3) return billyHear(p, radius);
@@ -2530,7 +2555,7 @@ function zrzekSeesPlayer() {
   if (player.flash) range = 14;
   if (player.crouch && !player.flash) range = 6;
   else if (player.crouch) range = 11;
-  return seesPoint(zrzekEye(), zrzek.yaw, player.pos, range, .6);
+  return seesPoint(zrzekEye(), zrzek.yaw, player.pos, range * D.zrak, .6);
 }
 function zrzekSetState(s) {
   if (zrzek.state === s) return;
@@ -2594,7 +2619,7 @@ function updateZrzek(dt) {
       faceP();
       if (seen > 0) {
         cursedNow = true;
-        player.curse = Math.min(1, player.curse + dt * (.2 + seen * .16));
+        player.curse = Math.min(1, player.curse + dt * (.2 + seen * .16) * D.kletba);
         const dx = player.pos.x - z.pos.x, dz = player.pos.z - z.pos.z, d = Math.hypot(dx, dz);
         if (d > 1.6 && walkLine(z.pos.x, z.pos.z, player.pos.x, player.pos.z)) { actorMove(z, dx / d, dz / d, .9, dt); }
       }
@@ -2706,7 +2731,7 @@ function dogSeesPlayer() {
   if (player.hidden || godMode || (state !== 'play' && state !== 'note')) return 0;
   if (Math.hypot(player.pos.x - dog.pos.x, player.pos.z - dog.pos.z) < 2.5) return 1;   // čich
   const range = player.crouch && !player.flash ? 7 : 13;
-  return seesPoint(dogEye(), dog.yaw, player.pos, range, 1.1);
+  return seesPoint(dogEye(), dog.yaw, player.pos, range * D.zrak, 1.1);
 }
 function dogSetState(s) {
   dog.state = s; dog.phaseT = 0; dog.path = null;
@@ -3052,7 +3077,7 @@ function zrzekDefeated() {
 // Na hledání jsou 3 minuty. Bill vidí, Billy slyší, chycení sebere 30 s. Pak jeden pokus: špatný dárek a bouchne to.
 // Bomba netiká a nijak se neprozradí, najít ji jde jen z indicií.
 // ===================================================================
-const XMAS_T = 180, XMAS_PENALTY = 30, XMAS_GIFTS = 15;
+const [XMAS_T, XMAS_PENALTY] = D.vanoce, XMAS_GIFTS = 15;
 const GIFT_COLORS = [
   { hex: 0xc01818, css: '#c81c1c', adj: 'červený', loc: 'červeném' },
   { hex: 0x1a8a2a, css: '#1f9a32', adj: 'zelený', loc: 'zeleném' },
@@ -3367,7 +3392,7 @@ function enemySees(e, range, half) {
   if (player.hidden || godMode || (state !== 'play' && state !== 'note') || e.state === 'sleep') return 0;
   if (player.flash) range *= 1.25;
   else if (player.crouch) range *= .55;
-  return seesPoint(e.head.getWorldPosition(new THREE.Vector3()), e.yaw, player.pos, range, half);
+  return seesPoint(e.head.getWorldPosition(new THREE.Vector3()), e.yaw, player.pos, range * D.zrak, half);
 }
 const DRZEK_LINES = ['Bléééé!', 'Netrefíš!', 'Ňaňaňaňaňa!', 'Chyť si mě, šneku!', 'Ty jsi ale lemra!'];
 function drzekSay() { whisper(DRZEK_LINES[(Math.random() * DRZEK_LINES.length) | 0], 'cs-CZ', 1.9, 1.25); }
@@ -4264,7 +4289,7 @@ function backToFlight() {
 // Bill vidí drahokamem, Zrzek proklíná, pes čmuchá, Billy slyší, halucinace létají, zvířata z lesa, Drzek dělá ksichty, Mrzek se rozbíhá.
 // L = paprsek: na vteřinu ukáže cestu k východu (3× za hru). Chycení = znovu od začátku v novém bludišti.
 // ===================================================================
-const hall = { beams: 3, beamT: 0, cast: [], birds: [] };
+const hall = { beams: D.paprsky, beamT: 0, cast: [], birds: [] };
 const HALL_HUNT = new Set(['chase', 'curse', 'notice', 'taunt', 'retreat', 'windup', 'charge', 'rear', 'stalk', 'howl', 'lunge', 'dive']);
 // paprsek: světelný pás po zemi a sloupy světla v zatáčkách (je vidět i přes živý plot)
 const hallBeamMesh = EV_HALL ? (() => {
@@ -4286,7 +4311,7 @@ function makeHallBird() {
 // halucinace: poletuje bludištěm, a když tě zahlédne, střemhlav letí na tebe. Za roh nevidí.
 function updateHallBird(b, dt) {
   b.speed = 0; b.phaseT += dt;
-  const dP = distP(b), see = (state === 'play' || state === 'note') && !player.hidden && !godMode && dP < 11 && lineOfSight(b.pos.x, b.pos.z, player.pos.x, player.pos.z);
+  const dP = distP(b), see = (state === 'play' || state === 'note') && !player.hidden && !godMode && dP < 11 * D.zrak && lineOfSight(b.pos.x, b.pos.z, player.pos.x, player.pos.z);
   if (see) { b.lastSeen.copy(player.pos); b.sinceSeen = 0; } else b.sinceSeen += dt;
   if (b.state === 'patrol') {
     patrolStep(b, PATROL, dt, 2.4);
@@ -4353,7 +4378,7 @@ function newRunHall() {
     e.jaw.rotation.x = 0; e.body.rotation.set(0, 0, 0); e.body.position.set(0, 0, 0);
   }
   for (const b of hall.birds) Object.assign(b, { state: 'patrol', path: null, goal: null, wait: Math.random() * 2, sinceSeen: 99, phaseT: 0 });
-  hall.beams = 3; hall.beamT = 0; hallBeamMesh.strip.visible = hallBeamMesh.pillars.visible = false;
+  hall.beams = D.paprsky; hall.beamT = 0; hallBeamMesh.strip.visible = hallBeamMesh.pillars.visible = false;
   openCells.clear(); player.hurtT = 0; player.kick.set(0, 0, 0);
   player.yaw = cellAt(3, 1) === '#' ? Math.PI : -Math.PI / 2;   // čelem do chodby, ne do plotu
   $('curse').style.opacity = '0'; $('curseBox').style.display = 'none';
@@ -4418,7 +4443,7 @@ function hallWin() {
   $('winTitle').textContent = 'Gratuluju!';
   $('winText').innerHTML = 'Prošel jsi bludištěm plným oblud a nikdo tě nechytil.<br><br>' +
     'Bill, Zrzek, pes, Billy, halucinace, Medřich Bedřich, Krnec, Arnošt, Drzek i Mrzek ti od plotu mávají. <em>Šťastný Halloween!</em><br><br>' +
-    `Čas: ${fmtTime(stats.cas)} · paprsek jsi použil ${3 - hall.beams}×.`;
+    `Čas: ${fmtTime(stats.cas)} · paprsek jsi použil ${D.paprsky - hall.beams}×.`;
   $('winNext').textContent = 'KLIKNI A ZKUS NOVÉ BLUDIŠTĚ';
   showScreen('win'); confetti($('win')); SFX.win(); fanfare(true);
   setTimeout(() => whisper('Gratuluju!', 'cs-CZ', 1, .9), 900);
@@ -4928,7 +4953,7 @@ function startFlight() {
 // KAPITOLA 4: LET NA ROGALU MEZI HALUCINACEMI
 // Rogalo letí samo na východ (+x), hráč uhýbá doleva/doprava (z) a nahoru/dolů (y).
 // ===================================================================
-const FLY_T = 90, HIT_DMG = 1 / 3;                                        // za kolik sekund uhodí blesk
+const FLY_T = 90, HIT_DMG = D.zasah;                                      // za kolik sekund uhodí blesk; zásah podle obtížnosti
 const FLY_ZC = ROOF_ZC, FLY_SIDE = 14, FLY_LOW = GROUND_Y + 8, FLY_HIGH = 12;
 const FLY_SKY = new THREE.Color(0x0b1018);
 const fly = { t: 0, x: 0, y: 0, z: 0, vy: 0, vz: 0, mx: 0, my: 0, hitT: 0, dizzy: 0, trip: 0, spawnT: 2, boltT: 5, bolt: 0, birds: [], over: false };
@@ -6078,8 +6103,8 @@ if (EV_XMAS) {
     'Je Štědrý večer a Billova vila je plná dárků. Jenže <em>Zrzek čaroděj</em> mezi ně podstrčil jeden s <em>bombou</em>. Dárků je <em>15</em>.<br><br>' +
     'Zrzek je strašně ukecaný. Po vile nechal fialové <em>lístečky</em>, kde se chlubí, jak bombu zabalil. Každý ti pomůže pár dárků vyloučit. ' +
     'Dárky se liší <em>barvou papíru</em>, <em>mašlí</em>, <em>velikostí</em> a tím, <em>kde leží</em>. Bomba netiká, musíš na to přijít hlavou.<br><br>' +
-    'Na hledání máš <em>3 minuty</em>. Pak budeš hádat. U <em>stromečku v obýváku</em> můžeš hádat i dřív (<em>E</em>).<br><br>' +
-    'Po vile chodí <em>Bill</em> (vidí drahokamem) a <em>Billy</em> (slyší každý krok). Myslí si, že jsi zloděj dárků. Když tě chytí, přijdeš o <em>30 sekund</em>.<br><br>' +
+    `Na hledání máš <em>${fmtTime(XMAS_T)} min</em>. Pak budeš hádat. U <em>stromečku v obýváku</em> můžeš hádat i dřív (<em>E</em>).<br><br>` +
+    `Po vile chodí <em>Bill</em> (vidí drahokamem) a <em>Billy</em> (slyší každý krok). Myslí si, že jsi zloděj dárků. Když tě chytí, přijdeš o <em>${XMAS_PENALTY} sekund</em>.<br><br>` +
     'Hádáš jen <em>jednou</em>. Špatný dárek a… BUM.';
   $('intro').querySelector('.blink').textContent = 'KLIKNI A HLEDEJ';
 }
@@ -6096,7 +6121,7 @@ if (EV_HALL) {
     'Je Halloween a za Billovou vilou vyrostlo <em>bludiště ze živého plotu</em>. Každou noc je jiné. Na druhém konci svítí zelený nápis <em>VÝCHOD</em>.<br><br>' +
     'Jenže v bludišti straší <em>všechny obludy</em>, které znáš. <em>Bill</em> vidí drahokamem, <em>Billy</em> slyší každý krok, <em>pes</em> tě ucítí zblízka, ' +
     '<em>Zrzek</em> proklíná (mačkej <em>mezerník</em>), <em>halucinace</em> létají, <em>Medřich Bedřich</em>, <em>Krnec</em> a <em>Arnošt</em> přišli z lesa, <em>Drzek</em> dělá ksichty a <em>Mrzek</em> se rozbíhá jako býk.<br><br>' +
-    'Máš <em>paprsek</em> (<em>L</em>): třikrát za hru ti na jednu vteřinu ukáže, kudy vede cesta. Ve slepých uličkách jsou <em>skříně</em>.<br><br>' +
+    `Máš <em>paprsek</em> (<em>L</em>): ${D.paprsky}× za hru ti na jednu vteřinu ukáže, kudy vede cesta. Ve slepých uličkách jsou <em>skříně</em>.<br><br>` +
     'Když tě obluda chytí, začínáš znovu v novém bludišti.';
   $('intro').querySelector('.blink').textContent = 'KLIKNI A VSTUP DO BLUDIŠTĚ';
   $('lose').querySelector('.blink').textContent = 'KLIKNI A ZKUS NOVÉ BLUDIŠTĚ';
@@ -6131,7 +6156,7 @@ const TUT_SLIDES = EV_HALL ? [
   { title: 'Bludiště', keys: ['WASD', 'Shift běh', 'C plížení'], fp: true,
     text: 'I… C… U. Tohle bludiště ze živého plotu je každou noc jiné. Na druhém konci, vpravo dole, svítí zelený nápis VÝCHOD. Tam musíš dojít.' },
   { title: 'Paprsek', keys: ['L paprsek'], at: () => hallExit.pos.clone(), dist: 5, h: 2.4,
-    text: 'Třikrát za hru zmáčkni L. Na jednu vteřinu se po zemi rozsvítí paprsek až k východu a v zatáčkách vyletí sloupy světla nad plot. Dobře si ho zapamatuj!' },
+    text: `${D.paprsky}× za hru zmáčkni L. Na jednu vteřinu se po zemi rozsvítí paprsek až k východu a v zatáčkách vyletí sloupy světla nad plot. Dobře si ho zapamatuj!` },
   { title: 'Obludy', keys: ['Mezerník proti kletbě'], at: () => actorAt(bill).setY(1.7), dist: 3, h: 1.7,
     setup() { bill.state = 'chase'; setGemColor(GEM_COLORS.chase); }, anim(dt) { faceCam(bill); animateBill(dt); },
     text: 'Straší tu všichni, i já. Každý je jako ve své kapitole: já vidím drahokamem, Billy slyší, pes čmuchá, Zrzek proklíná (mačkej mezerník), halucinace létají, zvířata z lesa číhají, Drzek dělá ksichty a Mrzek se rozbíhá.' },
@@ -6144,12 +6169,12 @@ const TUT_SLIDES = EV_HALL ? [
     text: 'Po vile jsou fialové lístečky. Zrzek se v nich chlubí, jak bombu zabalil, třeba že není v červeném papíru. Každý lísteček vyloučí pár dárků. Najdi jich co nejvíc.' },
   { title: 'Bill', keys: ['C plížení', 'F baterka'], at: () => actorAt(bill).setY(1.7), dist: 3, h: 1.7,
     setup() { bill.state = 'chase'; setGemColor(GEM_COLORS.chase); }, anim(dt) { faceCam(bill); animateBill(dt); },
-    text: 'Dneska jsem zase prokletý a myslím si, že kradeš dárky. Vidím drahokamem a baterka mě láká. Když tě chytím, odnesu tě na druhý konec vily a přijdeš o 30 sekund.' },
+    text: `Dneska jsem zase prokletý a myslím si, že kradeš dárky. Vidím drahokamem a baterka mě láká. Když tě chytím, odnesu tě na druhý konec vily a přijdeš o ${XMAS_PENALTY} sekund.` },
   { title: 'Billy', keys: ['C plížení', 'E schovat se'], at: () => actorAt(billy), dist: 3, h: 1.6,
     setup() { billy.state = 'listen'; }, anim(dt) { faceCam(billy); animateBilly(dt); },
-    text: 'Billy nevidí, ale slyší každý krok. Když se plížíš, neslyší tě. Když tě chytí, taky přijdeš o 30 sekund. Ve skříni tě nenajdeme, jen tě nesmíme vidět nebo slyšet, jak do ní lezeš.' },
+    text: `Billy nevidí, ale slyší každý krok. Když se plížíš, neslyší tě. Když tě chytí, taky přijdeš o ${XMAS_PENALTY} sekund. Ve skříni tě nenajdeme, jen tě nesmíme vidět nebo slyšet, jak do ní lezeš.` },
   { title: 'Hádání', keys: ['E hádat'], at: () => xmasTree.pos.clone().setY(1.2), dist: 3.4, h: 1.8,
-    text: 'Za 3 minuty budeš hádat, u stromečku můžeš i dřív. Uvidíš všech 15 dárků a svoje lístečky. Máš jen jeden pokus. Špatný dárek a… BUM. Veselé Vánoce!' },
+    text: `Za ${fmtTime(XMAS_T)} min budeš hádat, u stromečku můžeš i dřív. Uvidíš všech 15 dárků a svoje lístečky. Máš jen jeden pokus. Špatný dárek a… BUM. Veselé Vánoce!` },
 ] : CH45 ? [
   { title: 'Útěk k továrně', keys: ['WASD', 'Shift běh', 'C plížení', 'F baterka'], at: () => startPos().setY(1), dist: 3, h: 1.7,
     text: 'Spadl jsi do lesa. Doběhni po stezce na východ k továrně, nad stromy bliká rudé světlo komína. Plížením (C) nepraskají větvičky a s vypnutou baterkou tě zvířata vidí hůř.' },
@@ -6580,18 +6605,22 @@ function animateGallery(on) {
 }
 // ŽEBŘÍČEK z titulní obrazovky: všechny tabulky kdykoli, celá hra první
 const BOARD_TABS = [['hra' + CHAPTERS, 'CELÁ HRA'], ...Array.from({ length: CHAPTERS }, (_, i) => ['kap' + (i + 1), 'KAP ' + (i + 1)])];
-let boardTab = BOARD_TABS[0][0], boardReq = 0;
+let boardTab = BOARD_TABS[0][0], boardReq = 0, boardO = OBTIZNOST;
+// tabulky každé obtížnosti zvlášť: výběr pod záložkami kapitol
+$('boardDiffs').innerHTML = OBTIZNOSTI.map(o => `<div class="diff${o.k === 'xtreme' ? ' x' : ''}" data-o="${o.k}">${o.name}</div>`).join('');
+$('boardDiffs').addEventListener('click', e => { e.stopPropagation(); if (e.target.dataset.o) { boardO = e.target.dataset.o; showBoard(boardTab); } });
 $('boardTabs').innerHTML = BOARD_TABS.map(([t, name]) => `<div data-t="${t}">${name}</div>`).join('');
 async function showBoard(t) {
   boardTab = t;
   for (const el of $('boardTabs').children) el.classList.toggle('on', el.dataset.t === t);
+  for (const el of $('boardDiffs').children) el.classList.toggle('on', el.dataset.o === boardO);
   // v galerii svítí nepřátelé vybrané kapitoly (ke kapitole 4 patří i les), u celé hry všichni
   [...$('gallery').children].forEach((el, i) => { const k = SPRITES[i].kap; el.classList.toggle('on', t === 'kap' + k || (t === 'kap4' && k === 'les') || t.startsWith('hra')); });
   const req = ++boardReq, list = $('boardList');
   list.innerHTML = '<div class="snote">Načítám…</div>';
   let top;
   try {
-    const r = await fetch(`${API}/tabulka?t=${t}&o=${OBTIZNOST}`);
+    const r = await fetch(`${API}/tabulka?t=${t}&o=${boardO}`);
     if (!r.ok) throw new Error(r.status);
     ({ top } = await r.json());
   } catch (e) { if (req === boardReq) list.innerHTML = '<div class="snote">Žebříček teď není dostupný.</div>'; return; }
@@ -6627,6 +6656,15 @@ for (let n = 1; n <= CHAPTERS; n++) {
   b.addEventListener('click', e => { e.stopPropagation(); if (open && !here) location.href = chapterUrl(n); });
   $('chapters').appendChild(b);
 }
+// obtížnost: změna znovu načte stránku (nepřátelé, čas i paprsky se nastavují při načtení)
+$('diffs').innerHTML = '<span class="dl">OBTÍŽNOST</span>' + OBTIZNOSTI.map(o => `<div class="diff${o.k === 'xtreme' ? ' x' : ''}${o === D ? ' on' : ''}" data-o="${o.k}">${o.name}</div>`).join('');
+$('diffs').addEventListener('click', e => {
+  e.stopPropagation();
+  const k = e.target.dataset.o; if (!k || k === D.k) return;
+  try { localStorage.setItem('mb:obtiznost', k); } catch (err) { /* bez úložiště zůstane NORMAL */ }
+  track('obtiznost-' + k);
+  location.reload();
+});
 // sezónní eventy nad kapitolami: mimo sezónu zamčené s datem, kdy se otevřou
 for (const [k, icon, name, when] of [['vanoce', '🎄', 'VÁNOCE · DÁREK S BOMBOU', 'otevře se v prosinci'], ['halloween', '🎃', 'HALLOWEEN · BLUDIŠTĚ', 'otevře se v říjnu']]) {
   const open = eventOpen(k), here = EVENT === k, b = document.createElement('div');
@@ -6640,7 +6678,7 @@ $('tutBtn').innerHTML = `? Jak na to: tutoriál ${EVENT ? 'k eventu' : 'ke kapit
 // vpravo nahoře vedoucí hráč téhle kapitoly, ať je koho překonat
 if (API && !EVENT) fetch(`${API}/tabulka?t=kap${CHAPTER}&o=${OBTIZNOST}`).then(r => r.ok ? r.json() : null).then(j => {
   const r = j?.top?.[0];
-  if (r) $('lbTop').innerHTML = `KAP ${CHAPTER} · 1. ${esc(r.jmeno.toUpperCase())} <b>${String(r.body).padStart(6, '0')}</b>`;
+  if (r) $('lbTop').innerHTML = `KAP ${CHAPTER}${D.k === 'lehka' ? '' : ' ' + D.name} · 1. ${esc(r.jmeno.toUpperCase())} <b>${String(r.body).padStart(6, '0')}</b>`;
 }).catch(() => { /* bez žebříčku se nic neukáže */ });
 
 $('title').addEventListener('click', () => {
@@ -6654,7 +6692,7 @@ $('intro').addEventListener('click', () => {
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
   if (CH5) return startFallIn();
-  if (EV_XMAS) return showMsg('Najdi Zrzkovy lístečky! Máš 3 minuty.', 3);
+  if (EV_XMAS) return showMsg(`Najdi Zrzkovy lístečky! Máš ${fmtTime(XMAS_T)} min.`, 3);
   if (EV_HALL) return showMsg('Najdi východ! Paprsek: klávesa L.', 3);
   showMsg(byCh('Najdi šumák, limču a tatarku.', 'Najdi dvě půlky klíče, lepidlo a kosti.', 'Potichu. Najdi dřevo, plátno a držadlo.', 'Uhýbej halucinacím!', undefined, 'Utíkej k továrně! Na východě svítí komín.'), 3);
 });
@@ -6742,7 +6780,7 @@ addEventListener('keydown', e => {
   }
   if (DEBUG && e.code === 'KeyO') {
     if (EV_XMAS) for (const n of xmas.clues) xmasFound(n);
-    else if (EV_HALL) hall.beams = 3;
+    else if (EV_HALL) hall.beams = D.paprsky;
     else if (CH5) player.inv.granat += 3;
     else if (CH4) player.inv.health = 1;
     else if (CH3) Object.assign(player.inv, { drevo: true, platno: true, drzadlo: true, plechovka: player.inv.plechovka + 3 });

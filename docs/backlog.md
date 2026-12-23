@@ -12,12 +12,9 @@ Co je potřeba rozhodnout a vyřešit:
 - **Kód:** stav hry je dnes v globálních proměnných pro jednoho hráče (`player`, `state`). Bylo by potřeba oddělit stav světa od lokálního hráče a přidat model druhého hráče.
 
 ## Obtížnosti kapitol
-Lehká (dnešní hra), těžká a extrémní (zadáno 17. 12. 2026). Těžší obtížnost = víc bodů do žebříčku.
-
-- **Násobič skóre:** lehká ×1, těžká ×1,5, extrémní ×2,5. Násobí celé skóre kapitoly.
-- **Co se mění (nápady):** rychlejší a pozornější nepřátelé, méně předmětů, v kap. 4 hustší halucinace a menší zdraví (extrémní: jeden zásah = konec), v kap. 5 méně granátů, v extrémní kratší schovávání ve skříni.
-- **Žebříček s tím už počítá:** každý zápis nese obtížnost, tabulky jsou zvlášť pro každou kapitolu a obtížnost, tabulka Celá hra jen pro průchod na stejnou obtížnost.
-- **Volba:** na titulní obrazovce před startem kapitoly; odemčení těžké/extrémní třeba až po dohrání nižší.
+Hotovo 23. 12. 2026: ULTRA EASY, EASY, NORMAL (původní hra), HARD, XTREME. Volí se na titulní obrazovce, platí pro kapitoly i eventy.
+Nastavení je v `OBTIZNOSTI` v `index.html` (zrak, sluch a rychlost nepřátel, kletba, zásah halucinace, čas o Vánocích, paprsky v Halloweenu),
+body násobí server (`NASOBIC` v `leaderboard/worker.js`: ×0,5 / ×0,75 / ×1 / ×1,5 / ×2,5) a každá obtížnost má vlastní top 10.
 
 ## Katalog příšer
 Bestiář všech nepřátel na jedné obrazovce, vidět jsou jen ti, které hráč už objevil (zadáno 21. 12. 2026, plán schválen týž den).

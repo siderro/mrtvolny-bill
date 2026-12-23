@@ -3,7 +3,7 @@
 CREATE TABLE IF NOT EXISTS vysledky (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tabulka TEXT NOT NULL,          -- kap1 … kap5, hra5 (celá hra s 5 kapitolami)
-  obtiznost TEXT NOT NULL,        -- lehka (později tezka, extremni)
+  obtiznost TEXT NOT NULL,        -- ultra, easy, lehka (= NORMAL), hard, xtreme
   verze INTEGER NOT NULL,         -- verze vzorce, podle které se počítaly body
   body INTEGER NOT NULL,
   cas REAL NOT NULL,              -- při rovnosti bodů vyhrává kratší čas

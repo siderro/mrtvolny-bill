@@ -9,7 +9,7 @@ Cloudflare Worker + D1. Hra (`index.html`, sekce „SKÓRE A ŽEBŘÍČEK“) po
 | Rychlost | 0–400 | `400 × clamp(par/čas − 0,5, 0, 1)`; kap. 4 místo toho **Zdraví** `400 × zdraví` |
 | Styl | 0–300 | `300 − 100 × honičky` (kap. 4: `− 100 × zásahy`) |
 | Napoprvé | 0–300 | `300 − 100 × prohry` v kapitole před výhrou |
-| Obtížnost | ×1 | připraveno na těžkou ×1,5 a extrémní ×2,5 (`NASOBIC`, zatím vypnuté) |
+| Obtížnost | ×0,5 až ×2,5 | ULTRA EASY ×0,5, EASY ×0,75, NORMAL ×1 (klíč `lehka`), HARD ×1,5, XTREME ×2,5 (`NASOBIC`); každá obtížnost má vlastní tabulky |
 
 **Celá hra** (`hra5`): kapitoly 1 → 5 za sebou (hra si průchod drží v `localStorage` `mb:beh`), součet kapitol + 500 za průchod bez prohry.
 **Les** (kapitola 4½, pád z rogala) je trestný level: kapitola 4 má v celé hře 0 bodů a ruší bonus za průchod bez prohry. Do tabulky `kap4` se les neposílá (server ho odmítne).

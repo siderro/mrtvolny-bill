@@ -14,14 +14,15 @@ function kapitola(n, i) {
 }
 const radky = [];
 const den = Date.UTC(2026, 11, 21);
-for (const t of Object.keys(VEDE)) {
+// v každé obtížnosti stejné postavy, body podle jejího násobiče
+for (const o of ['ultra', 'easy', 'lehka', 'hard', 'xtreme']) for (const t of Object.keys(VEDE)) {
   const jmena = [VEDE[t], ...POSTAVY.filter(j => j !== VEDE[t])];
   jmena.forEach((jmeno, i) => {
     const stats = t === 'hra5' ? { kapitoly: [1, 2, 3, 4, 5].map(n => kapitola(n, Math.min(9, i + (n % 3)))) } : kapitola(+t.slice(3), i);
-    const r = spocitej(t, 'lehka', stats, false);
+    const r = spocitej(t, o, stats, false);
     if (r.chyba) throw new Error(`${t} ${jmeno}: ${r.chyba}`);
     const q = s => `'${String(s).replace(/'/g, "''")}'`;
-    radky.push(`(${q(t)}, 'lehka', 1, ${r.body}, ${r.cas}, ${q(JSON.stringify(stats))}, ${q(jmeno)}, ${den + radky.length}, 'postava')`);
+    radky.push(`(${q(t)}, ${q(o)}, 1, ${r.body}, ${r.cas}, ${q(JSON.stringify(stats))}, ${q(jmeno)}, ${den + radky.length}, 'postava')`);
   });
 }
 console.log(`-- vygenerováno: node seed.mjs\nDELETE FROM vysledky WHERE ip_hash = 'postava';\nINSERT INTO vysledky (tabulka, obtiznost, verze, body, cas, stats, jmeno, vytvoreno, ip_hash) VALUES\n${radky.join(',\n')};`);

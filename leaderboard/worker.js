@@ -23,8 +23,8 @@ const KAPITOLY = {
 };
 const POCET_KAPITOL = Object.keys(KAPITOLY).length;
 const TABULKA_HRY = 'hra' + POCET_KAPITOL;
-// obtížnosti zatím hra nemá (viz docs/backlog.md); dokud nejsou, server přijme jen lehkou
-const NASOBIC = { lehka: 1 /* , tezka: 1.5, extremni: 2.5 */ };
+// obtížnosti: ultra easy, easy, normal (historicky „lehka“, ať zůstanou staré rekordy), hard, xtreme; každá má vlastní top 10
+const NASOBIC = { ultra: .5, easy: .75, lehka: 1, hard: 1.5, xtreme: 2.5 };
 const BONUS_BEZ_PROHRY = 500;
 
 const ORIGINS = [/^https:\/\/(www\.)?mrtvolnybill\.cz$/, /^https:\/\/siderro\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
@@ -46,7 +46,7 @@ function chybaStatistik(n, s, test) {
     return !test && s.cas < k.les ? 'to nejde tak rychle' : null;
   }
   if (!test && s.cas < k.min) return 'to nejde tak rychle';
-  if (k.let) { if (!cislo(s.zasahy, 0, 3) || !cislo(s.zdravi, 0, 1)) return 'špatná data'; }
+  if (k.let) { if (!cislo(s.zasahy, 0, 5) || !cislo(s.zdravi, 0, 1)) return 'špatná data'; }
   else if (!cislo(s.honicky, 0, 10000)) return 'špatná data';
   return null;
 }
