@@ -153,6 +153,21 @@ Poslední kapitola: Drzek, Mrzek, granáty a útěk branou, pak titulky. Stejná
 | `tutorial-kap1` … `tutorial-kap5` | otevření tutoriálu dané kapitoly | 1× za relaci |
 | `tutorial-kap1-konec` … `tutorial-kap5-konec` | hráč došel na poslední slide | 1× za relaci |
 
+## Vánoční event (Dárek s bombou, `?event=vanoce`, jen v prosinci)
+Od 23. 12. 2026. Event se nepočítá do žebříčku ani do proher kapitoly 1.
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `event-vanoce-start` | klik „Hledej“ na úvodu | 1× za relaci |
+| `event-vanoce-indicie` | první přečtený Zrzkův lísteček | 1× za relaci |
+| `event-vanoce-vsechny-indicie` | hráč našel všechny lístečky | 1× za relaci |
+| `event-vanoce-chycen` | Bill nebo Billy hráče chytili (−30 s) | při každém chycení |
+| `event-vanoce-hadani` | začátek hádání (vypršel čas, nebo hráč hádá u stromečku) | při každé hře |
+| `event-vanoce-vyhra` | správný dárek, bomba zneškodněna | při každé výhře |
+| `event-vanoce-bum` | špatný dárek, bouchlo to | při každé prohře |
+| `event-vanoce-nova-hra` | nová hra po výhře nebo prohře | 1× za relaci |
+| `tutorial-event-vanoce`, `tutorial-event-vanoce-konec` | otevření a dokončení tutoriálu eventu | 1× za relaci |
+
 ## Žebříček (všechny kapitoly)
 Body a jména jsou v D1 žebříčku (`leaderboard/`), sem jde jen to, že se něco stalo.
 

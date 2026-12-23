@@ -206,6 +206,37 @@
   .tpanel .tdots { display: flex; gap: 6px; }
   .tpanel .tdots i { width: 8px; height: 8px; background: #3a3328; }
   .tpanel .tdots i.on { background: #e6c46a; }
+  /* sezónní eventy: dlaždice na titulní obrazovce, hádání dárku, konfety */
+  #events { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .chtile.ev { width: 200px; }
+  .chtile.ev .chn { color: #a08a50; }
+  .chtile.ev.open { border-color: #6a5a30; }
+  #slot-cas.have { color: #ffd060; border-color: #b08020; font-size: 16px; }
+  #slot-cas.low { color: #ff5040; border-color: #a02020; animation: blink .5s steps(1) infinite; }
+  #guess { background: rgba(4,8,6,.94); justify-content: safe center; overflow-y: auto; cursor: default; }
+  #guess h1 { font-size: clamp(32px, 7vw, 64px); color: #e04040; }
+  #guessWrap { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; align-items: flex-start; width: min(980px, 100%); }
+  #giftGrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: min(560px, 100%); }
+  .gift { border: 2px solid #3a3328; background: rgba(0,0,0,.6); padding: 8px 4px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 104px; }
+  .gift:hover { border-color: #a08a50; }
+  .gift.on { border-color: #ff4040; box-shadow: 0 0 14px rgba(255,64,64,.6); background: rgba(60,10,10,.7); }
+  .gbox { position: relative; box-shadow: 0 0 0 1px rgba(255,255,255,.2); width: var(--s); height: calc(var(--s) * .8); margin-top: 14px;
+    background: linear-gradient(90deg, transparent 42%, var(--r) 42% 58%, transparent 58%), linear-gradient(0deg, transparent 42%, var(--r) 42% 58%, transparent 58%), var(--p); }
+  .gbox::before, .gbox::after { content: ''; position: absolute; bottom: 100%; width: 12px; height: 9px; border: 3px solid var(--r); border-radius: 50%; box-shadow: 0 0 0 1px rgba(255,255,255,.3); }
+  .gbox::before { right: 50%; transform: rotate(-20deg); }
+  .gbox::after { left: 50%; transform: rotate(20deg); }
+  .gname { margin-top: 6px; font-family: "VT323", monospace; font-size: 16px; line-height: 1.05; color: #b8ad90; }
+  #clueList { width: min(320px, 100%); background: #d6cdaa; color: #2a1d10; padding: 14px 16px; font-family: "Bradley Hand", "Segoe Print", cursive; font-size: 16px; line-height: 1.45; text-align: left; transform: rotate(-1deg); box-shadow: 0 0 30px #000; }
+  #clueList b { display: block; margin-bottom: 6px; }
+  #clueList .cmiss { margin-top: 8px; color: #6a5030; font-size: 14px; }
+  #guessGo { margin-top: 18px; padding: 10px 16px; border: 2px solid #ff4040; color: #ffd060; font-size: 18px; letter-spacing: 1px; background: rgba(60,0,0,.7); cursor: pointer; visibility: hidden; }
+  #guessGo.show { visibility: visible; animation: blink 1s infinite; }
+  @media (max-width: 700px) { #giftGrid { grid-template-columns: repeat(3, 1fr); } }
+  @keyframes boomFlash { 0% { background: #fff6d0; } 15% { background: #ff9a30; } 100% { background: rgba(0,0,0,.82); } }
+  #lose.boom { animation: boomFlash 1.2s ease-out; }
+  .confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .confetti i { position: absolute; top: -12px; width: 8px; height: 12px; animation: fall 3s linear infinite; }
+  @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
 </style>
 <script>window.goatcounter = { path: () => location.pathname };</script>
 <script data-goatcounter="https://mrtvolnybill.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
@@ -257,6 +288,7 @@
   <div id="tutBtn"></div>
   </div>
   <div class="tfoot">
+    <div id="events"></div>
     <div id="chapters"></div>
     <div class="credit">Hru vymyslel a vytvořil <b>Olaf</b></div>
   </div>
@@ -312,6 +344,13 @@
   <div class="blink">KLIKNI PRO NOVOU HRU</div>
 </div>
 
+<div class="screen" id="guess">
+  <h1>Který dárek?</h1>
+  <div class="sub" id="guessSub"></div>
+  <div id="guessWrap"><div id="giftGrid"></div><div id="clueList"></div></div>
+  <div id="guessGo"></div>
+</div>
+
 <div class="screen" id="credits">
   <div id="creditsRoll">
     <h1>Utekl jsi</h1>
@@ -359,10 +398,18 @@ const LOCAL = ['localhost', '127.0.0.1', '[::1]', ''].includes(location.hostname
 const DEBUG = LOCAL && PARAMS.has('debug');
 // Kapitola se volí při načtení stránky (?kapitola=2), každá má vlastní mapu i scénu.
 const CHAPTERS = 5;
+// Sezónní eventy (?event=vanoce, ?event=halloween): samostatný level mimo kapitoly, hrát jde jen v sezóně
+// (Vánoce v prosinci, Halloween v říjnu), v debugu kdykoli. Pro zbytek kódu je event kapitola 1 (vila, prokletý Bill, bez ducha),
+// co se liší, hlídá EV_XMAS / EV_HALL.
+const EVENT_SEASON = { vanoce: new Date().getMonth() === 11, halloween: new Date().getMonth() === 9 };
+const eventOpen = k => k in EVENT_SEASON && (DEBUG || EVENT_SEASON[k]);
+const EVENT = eventOpen(PARAMS.get('event')) ? PARAMS.get('event') : null;
+const EV_XMAS = EVENT === 'vanoce', EV_HALL = EVENT === 'halloween';
+const eventUrl = k => '?' + ['event=' + k, DEBUG ? 'debug' : ''].filter(Boolean).join('&');
 // Na kapitolu, kterou hráč ještě neodemkl, se přes URL skočit nedá: spustí se kapitola 1.
 const WANTED = Math.min(CHAPTERS, Math.max(1, parseInt(PARAMS.get('kapitola'), 10) || 1));
-const CHAPTER = isUnlocked(WANTED) ? WANTED : 1;
-if (CHAPTER !== WANTED) { try { history.replaceState(null, '', location.pathname); } catch (e) { /* adresa zůstane */ } }
+const CHAPTER = EVENT ? 1 : isUnlocked(WANTED) ? WANTED : 1;
+if ((CHAPTER !== WANTED && !EVENT) || (PARAMS.has('event') && !EVENT)) { try { history.replaceState(null, '', location.pathname + (DEBUG ? '?debug' : '')); } catch (e) { /* adresa zůstane */ } }
 // Kapitola 4½ (les): sem se padá z rogala, ve výběru kapitol není. Pro skóre a odemykání je to pořád kapitola 4.
 // Přímo z adresy jde otevřít jen po pádu (nebo v debugu).
 const ssGet = k => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
@@ -690,10 +737,15 @@ const MAP45 = CH45 ? (function forestMap() {
   }
   return g.map(r => r.join(''));
 })() : null;
-const MAP = byCh(MAP1, MAP2, MAP3, undefined, MAP5, MAP45);
+// Vánoce: vila z kapitoly 1 bez vzkazů a mixéru, v obýváku stromeček (V)
+const MAPX = EV_XMAS ? MAP1.map((row, r) => {
+  row = row.replace(/n/g, '.').replace('M', 'c');
+  return r === 12 ? row.slice(0, 9) + 'V' + row.slice(10) : row;
+}) : null;
+const MAP = EV_XMAS ? MAPX : byCh(MAP1, MAP2, MAP3, undefined, MAP5, MAP45);
 const H = MAP.length, W = MAP[0].length;
 const CELL = 2.5, WALL_H = CH5 ? 4.5 : 3.0;   // továrna má vysoký strop
-const SOLID = new Set('#cMTbBKStpFRxWgOCAYLQUXEjh');
+const SOLID = new Set('#cMTbBKStpFRxWgOCAYLQUXEjhV');
 const SIGHT_BLOCK = new Set('#bKRpQXEjo');
 const openCells = new Set();     // "c,r" průchozí navzdory mapě (otevřený kotec)
 
@@ -753,7 +805,7 @@ const FOREST_EXIT_R = CH45 ? MAP.findIndex(row => row[W - 1] === ',') + .5 : 0;
 const DOOR_C = 20;
 const GRENADE_SPOTS = [ITEM_SPOTS.filter(([c]) => c < DOOR_C), ITEM_SPOTS.filter(([c]) => c > DOOR_C)];
 const MRZEK_PATROL = [[22,4],[30,4],[37,4],[29,6],[22,10],[30,10],[37,11],[26,13],[37,13],[30,16],[22,18],[32,18]];
-const BILLY_START = [29, 3];
+const BILLY_START = EV_XMAS ? [4, 3] : [29, 3];   // o Vánocích začíná Billy v kuchyni vily
 // sedlová střecha půdy: výška stropu podle vzdálenosti od hřebene
 const ROOF_ZC = (H - 1) * CELL / 2, ROOF_RIDGE = 6.2, ROOF_SLOPE = (ROOF_RIDGE - 1.9) / (ROOF_ZC - CELL / 2);
 const roofY = z => ROOF_RIDGE - Math.abs(z - ROOF_ZC) * ROOF_SLOPE;
@@ -1244,6 +1296,7 @@ let kennelDoor = null;           // { group, c, r, pos, open }
 const barSpots = [];             // [x, z] tyčí mříže
 let attic = null;                // kapitola 3: { glider, wing, benchFront, windowPos, sky, moon, ... }
 let factory = null;              // kapitola 5: { door, gate, barrels, presses, belts, hole, ... }
+let xmasTree = null;             // Vánoce: { pos, bulbs, star, light }
 const presses = [], beltBoxes = [], barrels = [];
 
 (function buildFurniture() {
@@ -1329,6 +1382,7 @@ const presses = [], beltBoxes = [], barrels = [];
         break;
       }
       case 'Y': addMesh(box(CELL - .5, 7, CELL - .5), MAT.brick, x, 3.5, z, { cast: true }); break;
+      case 'V': buildXmasTree(x, z); break;
       case 'v': { const m = addMesh(new THREE.PlaneGeometry(CELL, CELL), MAT.creaky, x, .004, z); m.rotation.x = -Math.PI / 2; break; }
       case 'L': {
         // pásová linka: rám, pás a válečky; po pásu jezdí bedýnky
@@ -1599,6 +1653,27 @@ function buildMixer(x, z) {
   mixer = { group: g, liquid, stage: 'idle', t: 0, pos: new THREE.Vector3(x + .25, 1.2, z) };
 }
 
+// Vánoce: stromeček se světýlky a hvězdou, pod ním se hádá
+function buildXmasTree(x, z) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g);
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(.32, .26, .4, 10), lam({ color: 0x8a2a1a })); pot.position.y = .2; g.add(pot);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.08, .1, .5, 6), MAT.woodDark); trunk.position.y = .55; g.add(trunk);
+  const needles = lam({ color: 0x1a4a22, emissive: 0x041006 });
+  for (const [y, r, h] of [[.7, .95, 1.0], [1.25, .75, .9], [1.75, .52, .8], [2.2, .3, .6]]) {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 9), needles); c.position.y = y + h / 2; c.castShadow = true; g.add(c);
+  }
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(.14), new THREE.MeshBasicMaterial({ color: 0xffe060 })); star.position.y = 2.88; star.scale.y = 1.4; g.add(star);
+  // světýlka po spirále kolem stromku: každé bliká jinou barvou
+  const COLORS = [0xff3030, 0x30ff50, 0x3080ff, 0xffd030, 0xff40e0], bulbs = [], geo = new THREE.SphereGeometry(.045, 5, 4);
+  for (let k = 0; k < 26; k++) {
+    const u = k / 26, y = .8 + u * 1.95, r = .92 * (1 - u * .78) + .03, a = u * Math.PI * 7;
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: COLORS[k % COLORS.length] })); m.position.set(Math.cos(a) * r, y, Math.sin(a) * r); g.add(m);
+    bulbs.push({ m, color: new THREE.Color(COLORS[k % COLORS.length]), phase: Math.random() * 6 });
+  }
+  const light = new THREE.PointLight(0xffb070, 22, 9, 1.6); light.position.set(0, 1.6, 0); g.add(light);
+  xmasTree = { pos: new THREE.Vector3(x, 1.2, z), bulbs, star, light };
+}
+
 // Lampy
 const lamps = [];
 function addLamp(c, r, color = 0xffc070, intensity = 9, dist = 9) {
@@ -1711,7 +1786,7 @@ function findPath(sc, sr, tc, tr) {
 // ===================================================================
 // AUDIO (Web Audio, vše syntetizované)
 // ===================================================================
-let actx = null, master, noiseBuf, billBus, billPanner, chaseGain, droneGain, dogBus, dogPanner, curseGain, rainGain;
+let actx = null, master, noiseBuf, billBus, billPanner, chaseGain, droneGain, dogBus, dogPanner, curseGain, rainGain, billyBus = null, billyPanner = null;
 function initAudio() {
   if (actx) { actx.resume(); return; }
   actx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1721,6 +1796,12 @@ function initAudio() {
   billPanner = actx.createPanner();
   billPanner.panningModel = 'HRTF'; billPanner.distanceModel = 'inverse'; billPanner.refDistance = 2; billPanner.rolloffFactor = 1.3;
   billBus = actx.createGain(); billBus.gain.value = 1; billBus.connect(billPanner); billPanner.connect(master);
+  if (EV_XMAS) {
+    // o Vánocích chodí po vile Bill i Billy: Billy má vlastní prostorový zvuk, jinak by její kroky zněly od Billa
+    billyPanner = actx.createPanner();
+    billyPanner.panningModel = 'HRTF'; billyPanner.distanceModel = 'inverse'; billyPanner.refDistance = 2; billyPanner.rolloffFactor = 1.3;
+    billyBus = actx.createGain(); billyBus.connect(billyPanner); billyPanner.connect(master);
+  }
   // dron
   droneGain = actx.createGain(); droneGain.gain.value = .05; droneGain.connect(master);
   const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 170; lp.connect(droneGain);
@@ -1852,9 +1933,9 @@ const SFX = {
   glue() { sfxNoise(master, { freq: 400, q: 2, type: 'lowpass', vol: .25, a: .1, dur: .9 }); },
   creak() { sfxTone(master, { freq: 140, to: 95, type: 'sawtooth', vol: .12, a: .1, dur: 1.4 }); sfxNoise(master, { freq: 700, q: 8, vol: .15, a: .2, dur: 1.2 }); },
   // kapitola 3 (billBus tu patří Billy)
-  hum() { if (!actx) return; [392, 349, 311, 349].forEach((f, i) => sfxTone(billBus, { freq: f, to: f * .98, type: 'triangle', vol: .35, a: .12, dur: .7, delay: i * .55 })); },
-  billyStep() { sfxNoise(billBus, { freq: 200, type: 'lowpass', vol: .6, dur: .16 }); },
-  shriek() { for (const f of [880, 1320, 1760]) sfxTone(billBus, { freq: f, to: f * 1.5, type: 'sawtooth', vol: .3, a: .02, dur: .7 }); },
+  hum() { if (!actx) return; [392, 349, 311, 349].forEach((f, i) => sfxTone(billyBus || billBus, { freq: f, to: f * .98, type: 'triangle', vol: .35, a: .12, dur: .7, delay: i * .55 })); },
+  billyStep() { sfxNoise(billyBus || billBus, { freq: 200, type: 'lowpass', vol: .6, dur: .16 }); },
+  shriek() { for (const f of [880, 1320, 1760]) sfxTone(billyBus || billBus, { freq: f, to: f * 1.5, type: 'sawtooth', vol: .3, a: .02, dur: .7 }); },
   hammer() { sfxNoise(master, { freq: 1400, q: 2, vol: .5, a: .002, dur: .09 }); sfxTone(master, { freq: 190, to: 110, type: 'square', vol: .25, dur: .1 }); },
   thunder() { sfxNoise(master, { freq: 90, type: 'lowpass', vol: .9, a: .08, dur: 3.2 }); sfxNoise(master, { freq: 300, type: 'lowpass', vol: .3, a: .02, dur: 1.2 }); },
   whoosh() { sfxNoise(master, { freq: 500, q: .7, vol: .5, a: .5, dur: 2.5 }); },
@@ -1913,6 +1994,7 @@ function updateListener() {
   } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, 0, 1, 0); }
   placePanner(billPanner, CH5 ? drzek.pos : CH3 ? billy.pos : CH2 ? zrzek.pos : bill.root.position);
   if (dogPanner) placePanner(dogPanner, CH5 ? mrzek.pos : dog.pos);
+  if (billyPanner) placePanner(billyPanner, billy.pos);
 }
 function placePanner(pn, b) {
   if (pn.positionX) { pn.positionX.value = b.x; pn.positionY.value = 1.8; pn.positionZ.value = b.z; }
@@ -1930,7 +2012,7 @@ const ITEM_NAMES = {
   granat: 'granát', medail1: 'půlku medailonku', medail2: 'půlku medailonku',
 };
 if (CH2) ITEM_TEX.lepidlo = labelTex('LEPIDLO', '#f0f0f0', '#c01010', 64, 32, 11);
-const THROWABLE = byCh('limca', 'kost', 'plechovka', undefined, 'granat', null);   // v lese se nic nehází
+const THROWABLE = EVENT ? null : byCh('limca', 'kost', 'plechovka', undefined, 'granat', null);   // v lese ani v eventech se nic nehází
 const FUSE = 2.1, BLAST_R = 3.4, BLAST_R_PLAYER = 3.0;   // granát: doutná 2,1 s, zabije padoucha do 3,4 m, hráče zraní do 3 m
 
 function makeItemMesh(type) {
@@ -2145,6 +2227,7 @@ function makeNoise(p, radius) {
   if (CH45) return forestHear(p, radius);
   if (CH3) return billyHear(p, radius);
   if (CH2) return zrzekHear(p, radius);
+  if (EV_XMAS) billyHear(p, radius);   // o Vánocích slyší Billy i Bill
   if (bill.state === 'limca' || bill.state === 'cured' || state !== 'play') return;
   const d = Math.hypot(p.x - bill.pos.x, p.z - bill.pos.z);
   const eff = lineOfSight(bill.pos.x, bill.pos.z, p.x, p.z) ? radius : radius * .65;
@@ -2646,7 +2729,7 @@ function animateDog(dt) {
 // Zrzek ji proklel taky: oči má bílé a prázdné a nevidí nic. Zato slyší každé vrznutí.
 // Jde po zvuku: kroky, běh, vrzající prkna, zatloukání, hozená plechovka.
 // ===================================================================
-const billy = CH3 ? (function buildBilly() {
+const billy = CH3 || EV_XMAS ? (function buildBilly() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skin = lam({ color: 0x8a9088 }), dress = lam({ map: TEX.shirt, color: 0xa09090 }), hairM = lam({ color: 0x0c0a0a });
   const gown = new THREE.Mesh(new THREE.CylinderGeometry(.2, .42, 1.35, 10), dress); gown.position.y = .7; gown.castShadow = true; body.add(gown);
@@ -2847,6 +2930,209 @@ function zrzekDefeated() {
   SFX.win(); setPrompt('');
   showMsg('Zrzek je poražen! Kletba je zlomená.', 4);
   track('zrzek-porazen'); chapterDone();
+}
+
+// ===================================================================
+// VÁNOČNÍ EVENT: DÁREK S BOMBOU (hraje se v prosinci)
+// Zrzek podstrčil mezi 15 dárků ve vile jeden s bombou a po vile nechal lístečky s indiciemi (každá hra jiné).
+// Na hledání jsou 3 minuty. Bill vidí, Billy slyší, chycení sebere 30 s. Pak jeden pokus: špatný dárek a bouchne to.
+// Bomba netiká a nijak se neprozradí, najít ji jde jen z indicií.
+// ===================================================================
+const XMAS_T = 180, XMAS_PENALTY = 30, XMAS_GIFTS = 15;
+const GIFT_COLORS = [
+  { hex: 0xc01818, css: '#c81c1c', adj: 'červený', loc: 'červeném' },
+  { hex: 0x1a8a2a, css: '#1f9a32', adj: 'zelený', loc: 'zeleném' },
+  { hex: 0x1a40c0, css: '#2850d0', adj: 'modrý', loc: 'modrém' },
+  { hex: 0x7a20a0, css: '#9030c0', adj: 'fialový', loc: 'fialovém' },
+  { hex: 0xe8e8e0, css: '#ecece4', adj: 'bílý', loc: 'bílém' },
+];
+const GIFT_RIBBONS = [
+  { hex: 0xe0b020, css: '#f0c028', adj: 'zlatá', acc: 'zlatou' },
+  { hex: 0xb8c0c8, css: '#b8c4d0', adj: 'stříbrná', acc: 'stříbrnou' },
+  { hex: 0x101010, css: '#141414', adj: 'černá', acc: 'černou' },   // na kartě má mašle světlý obrys, ať je vidět
+];
+const GIFT_SIZES = [{ s: .38, css: 30, adj: 'malý' }, { s: .56, css: 42, adj: 'střední' }, { s: .78, css: 56, adj: 'velký' }];
+// místnosti vily (obdélníky buněk mapy), ať indicie můžou říct „neleží v kuchyni“
+const XMAS_ROOMS = [
+  ['kuchyň', 'v kuchyni', 1, 1, 7, 6], ['jídelna', 'v jídelně', 9, 1, 16, 6], ['knihovna', 'v knihovně', 18, 1, 23, 6], ['ložnice', 'v ložnici', 25, 1, 30, 6],
+  ['chodba', 'na chodbě', 1, 8, 30, 9], ['obývák', 'v obýváku', 1, 11, 10, 18], ['hala', 'v hale', 12, 11, 19, 22],
+  ['koupelna', 'v koupelně', 21, 11, 25, 15], ['spíž', 've spíži', 27, 11, 30, 15], ['sklep', 've sklepě', 21, 17, 30, 22],
+].map(([name, loc, c0, r0, c1, r1]) => ({ name, loc, c0, r0, c1, r1 }));
+const ZRZEK_INTROS = [
+  'Bombu jsem zabalil tak chytře, že ji nikdo nenajde. Klidně vám to prozradím:', 'Psst. Tohle nikomu neříkejte:',
+  'Ani Bill to neví, ten stejně nic nevidí. Tak tedy:', 'Zapisuju si to, ať to sám nezapomenu:', 'Hádej, hádej, stejně neuhodneš. Nápověda:',
+];
+const SURPRISES = ['ponožky', 'svetr s jelenem', 'limča', 'tatarka', 'šumák', 'uhlí', 'hřeben', 'kniha o čarodějích'];
+const xmas = { t: XMAS_T, phase: 'search', gifts: [], bomb: null, clues: [], found: 0, pick: -1, warned: false };
+const XMAS_PAPER = lam({ map: TEX.paper, color: 0xd8c0ff, emissive: 0x2a1840 });   // Zrzkovy lístečky jsou do fialova
+const fmtTime = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const roomOf = (c, r) => XMAS_ROOMS.find(m => c >= m.c0 && c <= m.c1 && r >= m.r0 && r <= m.r1) || XMAS_ROOMS[4];
+// volná místa v místnosti: ne v průchodu a ne přímo na startu
+function xmasCells(m) {
+  const out = [];
+  for (let r = m.r0; r <= m.r1; r++) for (let c = m.c0; c <= m.c1; c++) {
+    if (!'.i'.includes(MAP[r][c]) || Math.abs(c - PLAYER_START[0]) + Math.abs(r - PLAYER_START[1]) < 2) continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dc, dr]) => cellAt(c + dc, r + dr) === 'D')) continue;
+    out.push([c, r]);
+  }
+  return out;
+}
+function makeGiftMesh(g) {
+  const s = g.size.s, h = s * .8, w = s * .16, grp = new THREE.Group();
+  const paper = lam({ color: g.color.hex, emissive: new THREE.Color(g.color.hex).multiplyScalar(.12) });
+  const rib = lam({ color: g.ribbon.hex, emissive: new THREE.Color(g.ribbon.hex).multiplyScalar(.2) });
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); grp.add(m); return m; };
+  add(box(s, h, s), paper, 0, h / 2, 0).castShadow = true;
+  add(box(s + .01, h + .01, w), rib, 0, h / 2, 0);
+  add(box(w, h + .01, s + .01), rib, 0, h / 2, 0);
+  // mašle: dvě smyčky a uzel
+  for (const sx of [-1, 1]) add(new THREE.TorusGeometry(s * .13, s * .04, 4, 8), rib, sx * s * .13, h + s * .1, 0).rotation.z = sx * .6;
+  add(box(w * 1.2, w, w * 1.2), rib, 0, h + w * .4, 0);
+  return grp;
+}
+// indicie: pravdivé věty o bombě. Nejdřív zápory (vyloučí pár dárků), kladné jen když je potřeba dotáhnout to na jeden dárek.
+function makeClues(gifts, bomb) {
+  const neg = [], pos = [];
+  for (const c of GIFT_COLORS) c === bomb.color ? pos.push({ fact: `je zabalený v ${c.loc} papíru`, ok: g => g.color === c }) : neg.push({ fact: `není zabalený v ${c.loc} papíru`, ok: g => g.color !== c });
+  for (const r of GIFT_RIBBONS) r === bomb.ribbon ? pos.push({ fact: `má ${r.acc} mašli`, ok: g => g.ribbon === r }) : neg.push({ fact: `nemá ${r.acc} mašli`, ok: g => g.ribbon !== r });
+  for (const z of GIFT_SIZES) z === bomb.size ? pos.push({ fact: `je ${z.adj}`, ok: g => g.size === z }) : neg.push({ fact: `není ${z.adj}`, ok: g => g.size !== z });
+  for (const m of new Set(gifts.map(g => g.room))) m === bomb.room ? pos.push({ fact: `leží ${m.loc}`, ok: g => g.room === m }) : neg.push({ fact: `neleží ${m.loc}`, ok: g => g.room !== m });
+  let left = gifts; const out = [];
+  const add = f => { if (left.some(g => !f.ok(g))) { out.push(f); left = left.filter(f.ok); } };
+  for (const f of shuffle(neg)) { if (left.length === 1 || out.length >= 7) break; add(f); }
+  for (const f of shuffle(pos)) { if (left.length === 1) break; add(f); }
+  if (DEBUG && (left.length !== 1 || left[0] !== bomb)) console.error('Indicie neurčují bombu jednoznačně', out.map(f => f.fact), left);
+  return shuffle(out);
+}
+function newRunXmas() {
+  for (const g of xmas.gifts) scene.remove(g.mesh);
+  for (const n of notes) scene.remove(n.mesh);
+  notes.length = 0;
+  Object.assign(xmas, { t: XMAS_T, phase: 'search', found: 0, pick: -1, warned: false });
+  const used = new Set();
+  const take = list => { const free = list.filter(([c, r]) => !used.has(c + ',' + r)); if (!free.length) return null; const p = free[Math.random() * free.length | 0]; used.add(p[0] + ',' + p[1]); return p; };
+  const rooms = XMAS_ROOMS.map(m => ({ m, cells: xmasCells(m) }));
+  let order = [];
+  const nextRoom = () => { if (!order.length) order = shuffle(rooms.slice()); return order.pop(); };
+  // tři dárky pod stromečkem, zbytek po celé vile
+  const tc = toCell(xmasTree.pos.x), tr = toCell(xmasTree.pos.z), cells = [];
+  const under = rooms[5].cells.filter(([c, r]) => Math.max(Math.abs(c - tc), Math.abs(r - tr)) === 1);
+  for (let k = 0; k < 3; k++) { const p = take(under); if (p) cells.push(p); }
+  for (let tries = 0; cells.length < XMAS_GIFTS && tries < 200; tries++) { const p = take(nextRoom().cells); if (p) cells.push(p); }
+  // každá kombinace papíru a mašle je jen jednou, velikost je náhodná
+  const combos = shuffle(GIFT_COLORS.flatMap(color => GIFT_RIBBONS.map(ribbon => ({ color, ribbon }))));
+  xmas.gifts = cells.map(([c, r], i) => {
+    const g = { ...combos[i], size: GIFT_SIZES[Math.random() * 3 | 0], room: roomOf(c, r) };
+    g.desc = `${g.color.adj} papír, ${g.ribbon.adj} mašle, ${g.size.adj}`;
+    g.mesh = makeGiftMesh(g); g.mesh.position.set(c * CELL + (Math.random() - .5) * .9, 0, r * CELL + (Math.random() - .5) * .9); g.mesh.rotation.y = Math.random() * 6; scene.add(g.mesh);
+    g.pos = g.mesh.position.clone().setY(g.size.s * .6);
+    return g;
+  });
+  xmas.bomb = xmas.gifts[Math.random() * xmas.gifts.length | 0];
+  // lístečky: každý pokud možno v jiné místnosti
+  makeClues(xmas.gifts, xmas.bomb).forEach((f, k) => {
+    let p = null;
+    for (let tries = 0; !p && tries < 30; tries++) p = take(nextRoom().cells);
+    if (!p) return;
+    const x = p[0] * CELL + (Math.random() - .5) * .8, z = p[1] * CELL + (Math.random() - .5) * .8;
+    const m = addMesh(new THREE.PlaneGeometry(.32, .42), XMAS_PAPER, x, .01, z); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() - .5;
+    const text = `<b>Zrzkův lísteček</b><br><br>${ZRZEK_INTROS[k % ZRZEK_INTROS.length]}<br><br><b>Dárek s bombou ${f.fact}.</b><br><br>Hehehe. — Z.`;
+    notes.push({ c: p[0], r: p[1], pos: new THREE.Vector3(x, .05, z), text, mesh: m, clue: f, found: false });
+  });
+  xmas.clues = notes.filter(n => n.clue);
+  const b = billy;
+  b.pos.set(BILLY_START[0] * CELL, 0, BILLY_START[1] * CELL); b.yaw = 0;
+  Object.assign(b, { state: 'patrol', path: null, goal: null, wait: 6, look: 0, sinceHeard: 99, phaseT: 0 });
+}
+function xmasFound(n) {
+  if (!n.clue || n.found) return;
+  n.found = true; xmas.found++;
+  n.mesh.material = MAT.paper;   // přečtený lísteček zbledne
+  trackOnce('event-vanoce-indicie', 'event-vanoce-indicie');
+  if (xmas.found === xmas.clues.length) trackOnce('event-vanoce-vsechny-indicie', 'event-vanoce-vsechny-indicie');
+}
+// chycení: −30 s a Bill (Billy) tě odnese na druhý konec vily
+function xmasCaught(who) {
+  if ((state !== 'play' && state !== 'note') || player.hurtT > 0 || xmas.phase !== 'search') return;
+  if (state === 'note') closeNote();
+  if (player.hidden) leaveHiding();
+  xmas.t = Math.max(0, xmas.t - XMAS_PENALTY);
+  let best = null, bd = -1;
+  for (const [c, r] of PATROL) { const d = Math.hypot(c * CELL - who.pos.x, r * CELL - who.pos.z); if (d > bd) { bd = d; best = [c, r]; } }
+  player.pos.set(best[0] * CELL, 0, best[1] * CELL); player.kick.set(0, 0, 0); player.hurtT = 2;
+  SFX.scream(); SFX.hurt();
+  showMsg(`${who === billy ? 'Billy tě chytila a odnesla' : 'Bill tě chytil a odnesl'} pryč! −${XMAS_PENALTY} sekund`, 3);
+  if (who === billy) { billySetState('patrol'); Object.assign(billy, { wait: 3, sinceHeard: 99 }); }
+  else { billSetState('patrol'); Object.assign(bill, { awareness: 0, sinceSeen: 99, wait: 3 }); }
+  track('event-vanoce-chycen');
+}
+function startGuess(reason) {
+  if (xmas.phase !== 'search') return;
+  if (state === 'note') closeNote();
+  if (player.hidden) leaveHiding();
+  xmas.phase = 'guess'; xmas.pick = -1;
+  state = 'guess'; hud(false); setPrompt('');   // stav před uvolněním myši, jinak by naskočila pauza
+  $('guessSub').textContent = reason;
+  $('giftGrid').innerHTML = xmas.gifts.map((g, i) =>
+    `<div class="gift" data-i="${i}"><div class="gbox" style="--p:${g.color.css};--r:${g.ribbon.css};--s:${g.size.css}px"></div><div class="gname">${g.size.adj}<br>${g.room.loc}</div></div>`).join('');
+  const found = xmas.clues.filter(n => n.found);
+  $('clueList').innerHTML = '<b>Zrzkovy lístečky</b>' +
+    (found.length ? found.map(n => `<div>• Dárek s bombou ${n.clue.fact}.</div>`).join('') : '<div>Nenašel jsi ani jeden. Budeš muset tipovat!</div>') +
+    `<div class="cmiss">Našel jsi ${found.length} z ${xmas.clues.length}.</div>`;
+  $('guessGo').classList.remove('show');
+  showScreen('guess'); document.exitPointerLock?.();
+  SFX.sting();
+  track('event-vanoce-hadani');
+}
+function openGift(i) {
+  if (xmas.phase !== 'guess') return;
+  xmas.phase = 'done';
+  const g = xmas.gifts[i], where = b => `${b.desc}, ${b.room.loc}`;
+  if (g === xmas.bomb) {
+    state = 'winScreen';
+    $('winTitle').textContent = 'Bomba zneškodněna!';
+    $('winText').innerHTML = `Bomba byla v dárku: <em>${where(g)}</em>. Opatrně jsi přestřihl drátky a místo výbuchu z dárku vyletěly konfety.<br><br>` +
+      `Bill a Billy si sedli pod stromeček. „I… C… U,“ řekl Bill. „Veselé Vánoce!“<br><br>Zbylo ti ${fmtTime(xmas.t)} a našel jsi ${xmas.found} z ${xmas.clues.length} lístečků.`;
+    $('winNext').textContent = 'KLIKNI A HRAJ ZNOVU';
+    showScreen('win'); confetti($('win')); SFX.win(); fanfare(true);
+    track('event-vanoce-vyhra');
+  } else {
+    state = 'lose';
+    $('loseTitle').textContent = 'BUM!';
+    $('loseText').textContent = `Otevřel jsi dárek: ${where(g)}. Uvnitř: ${SURPRISES[Math.random() * SURPRISES.length | 0]}. A v tu chvíli bouchla ta pravá bomba. Byla v dárku: ${where(xmas.bomb)}.`;
+    $('lose').querySelector('.blink').textContent = 'KLIKNI A ZKUS TO ZNOVU';
+    showScreen('lose');
+    const l = $('lose'); l.classList.remove('boom'); void l.offsetWidth; l.classList.add('boom');
+    SFX.boom(player.pos); SFX.thud();
+    track('event-vanoce-bum');
+  }
+}
+// (tady ještě není zkratka $, ta vzniká až u UI)
+document.getElementById('giftGrid').addEventListener('click', e => {
+  e.stopPropagation();
+  const el = e.target.closest('.gift'); if (!el || xmas.phase !== 'guess') return;
+  xmas.pick = +el.dataset.i;
+  for (const c of $('giftGrid').children) c.classList.toggle('on', c === el);
+  $('guessGo').textContent = `💣 OTEVŘÍT: ${xmas.gifts[xmas.pick].desc}`; $('guessGo').classList.add('show');
+  sfxTone(master, { freq: 880, type: 'square', vol: .04, dur: .06 });
+});
+document.getElementById('guessGo').addEventListener('click', e => { e.stopPropagation(); if (xmas.pick >= 0) openGift(xmas.pick); });
+function updateXmas(dt) {
+  for (const b of xmasTree.bulbs) b.m.material.color.copy(b.color).multiplyScalar(Math.sin(time * 2.2 + b.phase) > -.3 ? 1 : .12);
+  xmasTree.star.rotation.y += dt; xmasTree.light.intensity = 22 + Math.sin(time * 3) * 3;
+  if (xmas.phase !== 'search' || (state !== 'play' && state !== 'note')) return;
+  xmas.t -= dt;
+  if (xmas.t <= 30 && !xmas.warned) { xmas.warned = true; showMsg('Už jen 30 sekund! Pak budeš muset hádat.', 3); SFX.sting(); }
+  if (xmas.t <= 0) { xmas.t = 0; startGuess('Čas vypršel! Teď hádej, ve kterém dárku je bomba. Máš jeden pokus.'); }
+}
+// konfety na obrazovce výhry (eventy)
+function confetti(el) {
+  el.querySelector('.confetti')?.remove();
+  const c = document.createElement('div'); c.className = 'confetti';
+  const cols = ['#ff4040', '#ffd060', '#60ffd0', '#60a0ff', '#ff70d0', '#70ff70'];
+  c.innerHTML = Array.from({ length: 60 }, () => `<i style="left:${Math.random() * 100}%;background:${cols[Math.random() * cols.length | 0]};animation-delay:${(Math.random() * 2.5).toFixed(2)}s;animation-duration:${(2.5 + Math.random() * 2.5).toFixed(2)}s"></i>`).join('');
+  el.prepend(c);
 }
 
 // ===================================================================
@@ -3863,7 +4149,7 @@ const player = {
   pos: new THREE.Vector3(), yaw: 0, pitch: 0, stamina: 1, exhausted: false, crouch: false, flash: true,
   inv: {}, bob: 0, stepAcc: 0, eye: 1.6, hidden: null, curse: 0, hurtT: 0, kick: new THREE.Vector3(),
 };
-const emptyInv = () => CH45 ? {} : CH5 ? { granat: 0, medail1: false, medail2: false } : CH4 ? { health: 1 } : CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
+const emptyInv = () => CH45 || EVENT ? {} : CH5 ? { granat: 0, medail1: false, medail2: false } : CH4 ? { health: 1 } : CH3 ? { drevo: false, platno: false, drzadlo: false, plechovka: 0, rogalo: false } : CH2
   ? { klic1: false, klic2: false, lepidlo: false, kost: 0, klic: false }
   : { sumak: false, tatarka: false, limca: 0, cure: false };
 const keys = {};
@@ -3925,14 +4211,15 @@ function hideIn(w) {
   const yaw = Math.atan2(-(front.x - w.pos.x), -(front.z - w.pos.z));
   const seen = CH5 ? [drzek, mrzek].some(e => ['chase', 'taunt', 'windup', 'charge'].includes(e.state) && e.sinceSeen < 1.2)
     : CH3 ? billy.state === 'chase' && billy.pos.distanceTo(player.pos) < 8
-    : CH2 ? zrzek.state === 'curse' && zrzek.sinceSeen < 1.2 : bill.state === 'chase' && bill.sinceSeen < 1.2;
+    : CH2 ? zrzek.state === 'curse' && zrzek.sinceSeen < 1.2
+    : (bill.state === 'chase' && bill.sinceSeen < 1.2) || (EV_XMAS && billy.state === 'chase' && billy.pos.distanceTo(player.pos) < 8);
   const cam = new THREE.Vector3(w.pos.x + (front.x - w.pos.x) * .28, 0, w.pos.z + (front.z - w.pos.z) * .28);
   player.hidden = { w, front, yaw, seen, cam, prev: player.pos.clone() };
   player.yaw = yaw; player.pitch = 0;
   flashlight.visible = false;
   document.getElementById('hideOverlay').style.display = 'block';
   SFX.wardrobe();
-  if (CH3) makeNoise(front, 3);
+  if (CH3 || EV_XMAS) makeNoise(front, 3);
   trackOnce('skrin', 'skrin');
   ghostPoke(.35);
 }
@@ -4012,7 +4299,7 @@ function updateInteract() {
     if (!it.alive || !it.resting || it.fuse !== undefined) continue;
     consider(it.mesh.position.clone().setY(it.mesh.position.y + .2), 2.6, .5, { label: `[E] Sebrat ${ITEM_NAMES[it.type]}`, run: () => pickUp(it) });
   }
-  for (const n of notes) consider(n.pos, 2.6, .5, { label: '[E] Číst vzkaz', run: () => openNote(n) });
+  for (const n of notes) consider(n.pos, 2.6, .5, { label: n.clue ? (n.found ? '[E] Číst lísteček znovu' : '[E] Číst Zrzkův lísteček') : '[E] Číst vzkaz', run: () => openNote(n) });
   for (const w of wardrobes) consider(w.pos, 2.9, .55, { label: '[E] Schovat se do skříně', run: () => hideIn(w) });
   if (mixer) {
     const lab = mixer.stage === 'done' ? '[E] Vzít lék z mixéru' : mixer.stage === 'blending' ? 'Mixér mixuje…' : mixer.stage === 'taken' ? '' : '[E] Položit přísady na mixér';
@@ -4038,6 +4325,9 @@ function updateInteract() {
       : g.opening ? { label: 'Brána se zvedá…' }
       : { label: '[E] Brána ven', run: () => { SFX.locked(); showMsg('Zamčeno. V zámku je kulatý důlek na medailonek. Potřebuješ obě půlky.', 3); } });
     if (!factory.door.open) consider(factory.door.pos, 3.4, .6, { label: '[E] Ocelové dveře', run: () => { SFX.locked(); showMsg('Ani se nehnou. Tyhle dveře půjdou jen odpálit granátem.', 3); } });
+  } else if (EV_XMAS) {
+    for (const g of xmas.gifts) consider(g.pos, 2.4, .45, { label: `🎁 ${g.desc} · ${g.room.name}` });
+    consider(xmasTree.pos, 3.2, .6, { label: '[E] Už vím, kde je bomba! (hádat)', run: () => startGuess('Hádej! Máš jeden pokus.') });
   } else if (!CH45) consider(frontDoorPos, 3, .5, { label: '[E] Vstupní dveře', run: () => { SFX.locked(); showMsg('Zamčeno. Nejdřív musíš vyléčit Billa.', 2.5); } });
   if (!CH2 && player.inv.cure) {
     const head = bill.head.getWorldPosition(new THREE.Vector3()); head.y -= .6;
@@ -4101,6 +4391,7 @@ function updateMixer(dt) {
 function openNote(n) {
   document.getElementById('noteText').innerHTML = n.text;
   showScreen('note'); state = 'note'; SFX.pickup();
+  if (EV_XMAS) return xmasFound(n);
   const slug = NOTE_SLUGS[`${n.c},${n.r}`] || 'jiny';
   trackOnce('vzkaz-' + slug, 'vzkaz-' + slug);
 }
@@ -4109,6 +4400,7 @@ function closeNote() { showScreen(null); state = 'play'; ghostPoke(.5, 'zazady')
 let softlockT = 0;
 function checkSoftlock(dt) {
   softlockT -= dt; if (softlockT > 0) return; softlockT = 1;
+  if (EVENT) return;   // v eventech se nic nespotřebovává
   if (CH3 || CH45) return;   // díly rogala se neztrácejí a plechovky nejsou nutné; v lese se nic nesbírá
   if (CH5) {
     // vyplýtvané granáty: objeví se nový v hale, kde hráč je (dokud jsou dveře zavřené, jen v té první)
@@ -4916,6 +5208,7 @@ function updateGhost(dt) {
 // ===================================================================
 let caughtT = 0, wonT = 0, catcher = bill;
 function caught(reason, who = bill, title = 'Bill tě dostal') {
+  if (EV_XMAS) return xmasCaught(who);   // o Vánocích chycení jen sebere čas
   if (state === 'caught') return;
   if (player.hidden) leaveHiding();
   state = 'caught'; caughtT = 0; showScreen(null); catcher = who;
@@ -4994,11 +5287,13 @@ let msgTimer = 0, lastPrompt = null;
 function showMsg(t, dur = 2) { $('msg').textContent = t; $('msg').style.opacity = '1'; msgTimer = dur; }
 function setPrompt(t) { if (t !== lastPrompt) { $('prompt').textContent = t; lastPrompt = t; } }
 function showScreen(id) {
-  if (id === 'lose') addProhra();
+  if (id === 'lose' && !EVENT) addProhra();   // prohry v eventu se do žebříčku kapitoly 1 nepočítají
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
 function hud(on) { $('hud').classList.toggle('show', on); }
 // sloty inventáře: [klíč, popisek, má?]
-const SLOTS = CH45 ? [] : CH5 ? [
+const SLOTS = EV_XMAS ? [
+  ['cas', () => '⏱ ' + fmtTime(xmas.t), () => true], ['indicie', () => `📜 LÍSTEČKY ${xmas.found}/${xmas.clues.length}`, () => xmas.found > 0],
+] : CH45 ? [] : CH5 ? [
   ['granat', i => `GRANÁTY ×${i.granat}`, i => i.granat > 0], ['medail1', 'MEDAILONEK ½'], ['medail2', 'MEDAILONEK ½'],
 ] : CH4 ? [] : CH3 ? [
   ['drevo', 'DŘEVO'], ['platno', 'PLÁTNO'], ['drzadlo', 'DRŽADLO'],
@@ -5012,6 +5307,7 @@ const SLOTS = CH45 ? [] : CH5 ? [
 $('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot" id="slot-${k}"></div>`).join('');
 function objective() {
   const i = player.inv;
+  if (EV_XMAS) return xmas.found < xmas.clues.length ? 'Najdi Zrzkovy lístečky s indiciemi. Hádat můžeš u stromečku v obýváku.' : 'Máš všechny lístečky! Běž ke stromečku v obýváku a hádej.';
   if (CH45) return `Uteč k továrně! Ještě ${Math.max(0, Math.round((W - 1.5) * CELL - player.pos.x))} m na východ.`;
   if (CH5) {
     if (factory.gate.opening) return 'Brána je otevřená! Uteč ven (konec kotelny, zelený nápis VÝCHOD).';
@@ -5108,10 +5404,14 @@ function updateHUD(dt) {
     else if (zrzek.state === 'notice' || zrzek.state === 'investigate') { et.textContent = '👁 Zrzek něco slyšel'; ef.style.width = '50%'; ef.style.background = '#d8b040'; }
     else { et.textContent = '👁'; ef.style.width = '0%'; }
   } else if (player.hidden) { et.textContent = 'SKRYTÝ'; ef.style.width = '0%'; }
+  else if (EV_XMAS && billy.state === 'chase') eye('👂 BILLY TĚ SLYŠÍ', 100, '#d01010');
+  else if (EV_XMAS && bill.state !== 'chase' && (billy.state === 'listen' || billy.state === 'investigate')) eye('👂 Billy něco zaslechla', 50, '#d8b040');
   else if (bill.state === 'chase') { et.textContent = '👁 BILL TĚ VIDÍ'; ef.style.width = '100%'; ef.style.background = '#d01010'; }
   else if (bill.state === 'limca') { et.textContent = '👁 Bill pije limču'; ef.style.width = '0%'; }
   else { et.textContent = '👁'; ef.style.width = (bill.awareness * 100).toFixed(0) + '%'; ef.style.background = '#d8b040'; }
-  if (DEBUG && CH45) $('debug').textContent = beasts.map(e => `${e.name}: ${e.state}`).join('\n') + `\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)} / ${W}`;
+  if (EV_XMAS) $('slot-cas').classList.toggle('low', xmas.t < 30);
+  if (DEBUG && EV_XMAS) $('debug').textContent = `bill: ${bill.state}\nbilly: ${billy.state}\nčas: ${xmas.t.toFixed(1)}\nbomba: ${xmas.bomb?.desc}, ${xmas.bomb?.room.name}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  else if (DEBUG && CH45) $('debug').textContent = beasts.map(e => `${e.name}: ${e.state}`).join('\n') + `\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)} / ${W}`;
   else if (DEBUG && CH5) $('debug').textContent = `drzek: ${drzek.state}\nmrzek: ${mrzek.state}\ngranáty: ${player.inv.granat}\ndveře: ${factory.door.open ? 'odpálené' : 'zavřené'}  brána: ${factory.gate.open.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG && CH4) $('debug').textContent = `let: ${fly.t.toFixed(1)} / ${FLY_T} s\nzdraví: ${Math.round(player.inv.health * 100)} %\nhalucinace: ${fly.birds.filter(b => b.active).length} / ${fly.birds.length}\ngod: ${godMode}`;
   else if (DEBUG && CH3) $('debug').textContent = `billy: ${billy.state}\nstůl: ${bench3.stage}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
@@ -5182,6 +5482,7 @@ function updateAtmosphere(dt) {
   } else {
     d = Math.hypot(player.pos.x - bill.pos.x, player.pos.z - bill.pos.z);
     chase = bill.state === 'chase' && playing;
+    if (EV_XMAS) { d = Math.min(d, Math.hypot(player.pos.x - billy.pos.x, player.pos.z - billy.pos.z)); chase ||= billy.state === 'chase' && playing; }
   }
   if (chase && !wasChase) stats.honicky++;
   if (!chase && wasChase) ghostPoke(.4);   // úleva po honičce
@@ -5266,6 +5567,7 @@ function newRun() {
     // granáty: tři v první hale, tři v kotelně
     for (const half of GRENADE_SPOTS) [...half].sort(() => Math.random() - .5).slice(0, 3).forEach(sp => spawnItem('granat', ...sp));
   } else if (CH4 || CH45) { /* v letu ani v lese se nic nesbírá */ }
+  else if (EV_XMAS) newRunXmas();
   else if (CH3) {
     ['drevo', 'platno', 'drzadlo', 'plechovka', 'plechovka', 'plechovka', 'plechovka'].forEach((t, i) => spawnItem(t, ...spots[i]));
     newRunCh3();
@@ -5457,6 +5759,25 @@ if (CH5) {
   $('intro').querySelector('.blink').textContent = 'KLIKNI A VSTAŇ';
   $('creditsEnd').insertBefore($('score'), $('creditsEnd').querySelector('.blink'));   // žebříček až po titulcích
 }
+if (EV_XMAS) {
+  document.title = 'Mrtvolný Bill: Vánoce';
+  titleChapter('Dárek s bombou', '#ff5a4a');
+  $('title').querySelector('.chno').textContent = '🎄 Vánoční event';
+  $('title').querySelector('.sub').innerHTML = 'Je Štědrý večer. Mezi dárky v Billově vile je jeden s bombou.';
+  $('title').querySelector('.controls').innerHTML =
+    '<b>WASD</b> pohyb · <b>myš</b> rozhlížení · <b>Shift</b> běh · <b>C</b> plížení<br>' +
+    '<b>E</b> / <b>levé tlačítko</b> číst lístečky, schovat se, hádat u stromečku · <b>F</b> baterka<br>' +
+    '<b>Esc</b> pauza · Hraj se sluchátky.';
+  $('intro').querySelector('.story').innerHTML =
+    'Je Štědrý večer a Billova vila je plná dárků. Jenže <em>Zrzek čaroděj</em> mezi ně podstrčil jeden s <em>bombou</em>. Dárků je <em>15</em>.<br><br>' +
+    'Zrzek je strašně ukecaný. Po vile nechal fialové <em>lístečky</em>, kde se chlubí, jak bombu zabalil. Každý ti pomůže pár dárků vyloučit. ' +
+    'Dárky se liší <em>barvou papíru</em>, <em>mašlí</em>, <em>velikostí</em> a tím, <em>kde leží</em>. Bomba netiká, musíš na to přijít hlavou.<br><br>' +
+    'Na hledání máš <em>3 minuty</em>. Pak budeš hádat. U <em>stromečku v obýváku</em> můžeš hádat i dřív (<em>E</em>).<br><br>' +
+    'Po vile chodí <em>Bill</em> (vidí drahokamem) a <em>Billy</em> (slyší každý krok). Myslí si, že jsi zloděj dárků. Když tě chytí, přijdeš o <em>30 sekund</em>.<br><br>' +
+    'Hádáš jen <em>jednou</em>. Špatný dárek a… BUM.';
+  $('intro').querySelector('.blink').textContent = 'KLIKNI A HLEDEJ';
+}
+if (EVENT) $('lbTop').style.display = 'none';
 // ===================================================================
 // TUTORIÁL: slideshow mechanik kapitoly, provází vyléčený Bill.
 // Pod textem běží živá scéna kapitoly; nepřátelé stojí na místě a předvádějí, o čem se mluví.
@@ -5482,7 +5803,20 @@ const startPos = () => V(PLAYER_START[0] * CELL, 0, PLAYER_START[1] * CELL);
 const actorAt = a => a.pos.clone().setY(1.3);
 
 // slide: { title, text, keys, fp (pohled hráče) | at() (cíl kamery), dist, h, setup(), anim(dt, t) }
-const TUT_SLIDES = CH45 ? [
+const TUT_SLIDES = EV_XMAS ? [
+  { title: 'Dárek s bombou', keys: [], at: () => xmasTree.pos.clone().setY(.9), dist: 3.4, h: 1.7,
+    text: 'Ve vile je 15 dárků a v jednom je Zrzkova bomba. Dárky se liší barvou papíru, mašlí, velikostí a místností, kde leží. Když se na dárek podíváš, dole uvidíš, jaký je.' },
+  { title: 'Zrzkovy lístečky', keys: ['E číst'], at: () => notes[0]?.pos.clone().setY(.2) || startPos(), dist: 1.8, h: 1.5,
+    text: 'Po vile jsou fialové lístečky. Zrzek se v nich chlubí, jak bombu zabalil, třeba že není v červeném papíru. Každý lísteček vyloučí pár dárků. Najdi jich co nejvíc.' },
+  { title: 'Bill', keys: ['C plížení', 'F baterka'], at: () => actorAt(bill).setY(1.7), dist: 3, h: 1.7,
+    setup() { bill.state = 'chase'; setGemColor(GEM_COLORS.chase); }, anim(dt) { faceCam(bill); animateBill(dt); },
+    text: 'Dneska jsem zase prokletý a myslím si, že kradeš dárky. Vidím drahokamem a baterka mě láká. Když tě chytím, odnesu tě na druhý konec vily a přijdeš o 30 sekund.' },
+  { title: 'Billy', keys: ['C plížení', 'E schovat se'], at: () => actorAt(billy), dist: 3, h: 1.6,
+    setup() { billy.state = 'listen'; }, anim(dt) { faceCam(billy); animateBilly(dt); },
+    text: 'Billy nevidí, ale slyší každý krok. Když se plížíš, neslyší tě. Když tě chytí, taky přijdeš o 30 sekund. Ve skříni tě nenajdeme, jen tě nesmíme vidět nebo slyšet, jak do ní lezeš.' },
+  { title: 'Hádání', keys: ['E hádat'], at: () => xmasTree.pos.clone().setY(1.2), dist: 3.4, h: 1.8,
+    text: 'Za 3 minuty budeš hádat, u stromečku můžeš i dřív. Uvidíš všech 15 dárků a svoje lístečky. Máš jen jeden pokus. Špatný dárek a… BUM. Veselé Vánoce!' },
+] : CH45 ? [
   { title: 'Útěk k továrně', keys: ['WASD', 'Shift běh', 'C plížení', 'F baterka'], at: () => startPos().setY(1), dist: 3, h: 1.7,
     text: 'Spadl jsi do lesa. Doběhni po stezce na východ k továrně, nad stromy bliká rudé světlo komína. Plížením (C) nepraskají větvičky a s vypnutou baterkou tě zvířata vidí hůř.' },
   { title: 'Medřich Bedřich', keys: [], at: () => actorAt(medrich).setY(1.6), dist: 4.5, h: 2,
@@ -5574,7 +5908,7 @@ const TUT_SLIDES = CH45 ? [
 function openTutorial() {
   initAudio(); newRun();
   state = 'tutorial'; hud(false); showScreen('tutorial');
-  trackOnce('tutorial-kap' + CHAPTER, 'tutorial-kap' + CHAPTER);
+  trackOnce('tutorial-' + (EVENT ? 'event-' + EVENT : 'kap' + CHAPTER), 'tutorial-' + (EVENT ? 'event-' + EVENT : 'kap' + CHAPTER));
   whisper('I... see... you.');
   showSlide(0);
 }
@@ -5587,7 +5921,7 @@ function showSlide(i) {
     tut.p.copy(s.fp ? startPos() : s.at());
     tut.base = viewAngle(tut.p, s.fp ? 6 : s.dist);
   }
-  $('tutStep').textContent = `KAPITOLA ${CHAPTER} · ${tut.i + 1} / ${TUT_SLIDES.length}`;
+  $('tutStep').textContent = `${EVENT ? EVENT.toUpperCase() : 'KAPITOLA ' + CHAPTER} · ${tut.i + 1} / ${TUT_SLIDES.length}`;
   $('tutTitle').textContent = s.title;
   $('tutText').textContent = s.text;
   $('tutKeys').innerHTML = s.keys.map(k => `<kbd>${k}</kbd>`).join('');
@@ -5595,7 +5929,8 @@ function showSlide(i) {
   $('tutPrev').classList.toggle('off', tut.i === 0);
   $('tutNext').textContent = last ? 'HRÁT ▶' : 'DALŠÍ ▶';
   $('tutNext').classList.toggle('play', last);
-  if (last) trackOnce(`tutorial-kap${CHAPTER}-konec`, `tutorial-kap${CHAPTER}-konec`);
+  const tk = EVENT ? 'event-' + EVENT : 'kap' + CHAPTER;
+  if (last) trackOnce(`tutorial-${tk}-konec`, `tutorial-${tk}-konec`);
 }
 function closeTutorial(play) {
   newRun();
@@ -5952,16 +6287,24 @@ for (const el of [$('tutorial').querySelector('.tpanel')]) el.addEventListener('
 // lišta kapitol dole: aktuální svítí, odemčené jdou otevřít, zamčené jsou bez názvu (žádné spoilery)
 const TILE_NAMES = ['', 'VILA', 'ZRZEK ČARODĚJ', 'PŮDA', 'HALUCINACE', 'TOVÁRNA'];
 for (let n = 1; n <= CHAPTERS; n++) {
-  const open = isUnlocked(n), b = document.createElement('div');
-  b.className = 'chtile ' + (n === CHAPTER ? 'on' : open ? 'open' : 'lock');
-  b.innerHTML = `<div class="chn">${n === CHAPTER ? '▶ ' : ''}KAP ${n}</div><div class="chname">${open ? TILE_NAMES[n] : '🔒 ???'}</div>`;
-  b.addEventListener('click', e => { e.stopPropagation(); if (open && n !== CHAPTER) location.href = chapterUrl(n); });
+  const open = isUnlocked(n), b = document.createElement('div'), here = n === CHAPTER && !EVENT;
+  b.className = 'chtile ' + (here ? 'on' : open ? 'open' : 'lock');
+  b.innerHTML = `<div class="chn">${here ? '▶ ' : ''}KAP ${n}</div><div class="chname">${open ? TILE_NAMES[n] : '🔒 ???'}</div>`;
+  b.addEventListener('click', e => { e.stopPropagation(); if (open && !here) location.href = chapterUrl(n); });
   $('chapters').appendChild(b);
 }
+// sezónní eventy nad kapitolami: mimo sezónu zamčené s datem, kdy se otevřou
+for (const [k, icon, name, when] of [['vanoce', '🎄', 'VÁNOCE · DÁREK S BOMBOU', 'otevře se v prosinci'], ['halloween', '🎃', 'HALLOWEEN · BLUDIŠTĚ', 'otevře se v říjnu']]) {
+  const open = eventOpen(k), here = EVENT === k, b = document.createElement('div');
+  b.className = 'chtile ev ' + (here ? 'on' : open ? 'open' : 'lock');
+  b.innerHTML = `<div class="chn">${here ? '▶ ' : ''}${icon} EVENT</div><div class="chname">${open ? name : '🔒 ' + when}</div>`;
+  b.addEventListener('click', e => { e.stopPropagation(); if (open && !here) location.href = eventUrl(k); });
+  $('events').appendChild(b);
+}
 // tutoriál k právě vybrané kapitole
-$('tutBtn').innerHTML = `? Jak na to: tutoriál ke kapitole <b>${esc($('title').querySelector('.chno').textContent.replace('Kapitola ', ''))} · ${esc($('title').querySelector('.chapter').textContent)}</b>`;
+$('tutBtn').innerHTML = `? Jak na to: tutoriál ${EVENT ? 'k eventu' : 'ke kapitole'} <b>${esc($('title').querySelector('.chno').textContent.replace('Kapitola ', ''))} · ${esc($('title').querySelector('.chapter').textContent)}</b>`;
 // vpravo nahoře vedoucí hráč téhle kapitoly, ať je koho překonat
-if (API) fetch(`${API}/tabulka?t=kap${CHAPTER}&o=${OBTIZNOST}`).then(r => r.ok ? r.json() : null).then(j => {
+if (API && !EVENT) fetch(`${API}/tabulka?t=kap${CHAPTER}&o=${OBTIZNOST}`).then(r => r.ok ? r.json() : null).then(j => {
   const r = j?.top?.[0];
   if (r) $('lbTop').innerHTML = `KAP ${CHAPTER} · 1. ${esc(r.jmeno.toUpperCase())} <b>${String(r.body).padStart(6, '0')}</b>`;
 }).catch(() => { /* bez žebříčku se nic neukáže */ });
@@ -5972,10 +6315,11 @@ $('title').addEventListener('click', () => {
   showScreen('intro'); state = 'intro';
 });
 $('intro').addEventListener('click', () => {
-  const ev = byCh('hra-start', 'kap2-start', 'kap3-start', 'kap4-start', 'kap5-start', 'kap45-start');
+  const ev = EVENT ? `event-${EVENT}-start` : byCh('hra-start', 'kap2-start', 'kap3-start', 'kap4-start', 'kap5-start', 'kap45-start');
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
   if (CH5) return startFallIn();
+  if (EV_XMAS) return showMsg('Najdi Zrzkovy lístečky! Máš 3 minuty.', 3);
   showMsg(byCh('Najdi šumák, limču a tatarku.', 'Najdi dvě půlky klíče, lepidlo a kosti.', 'Potichu. Najdi dřevo, plátno a držadlo.', 'Uhýbej halucinacím!', undefined, 'Utíkej k továrně! Na východě svítí komín.'), 3);
 });
 $('pause').addEventListener('click', () => lock());
@@ -5991,7 +6335,7 @@ $('credits').addEventListener('click', () => {
 });
 $('win').addEventListener('click', () => {
   if (state !== 'winScreen') return;
-  if (CHAPTER === CHAPTERS) return restart();
+  if (EVENT || CHAPTER === CHAPTERS) return restart();   // event nic neodemyká, hraje se znovu
   // další kapitola je nová stránka s vlastní mapou
   const next = CHAPTER + 1;
   unlock(next);
@@ -6001,7 +6345,7 @@ $('win').addEventListener('click', () => {
   setTimeout(() => { location.href = chapterUrl(next); }, 300);   // ať stihne odejít měření
 });
 function restart() {
-  const ev = byCh('nova-hra', 'kap2-nova-hra', 'kap3-nova-hra', 'kap4-nova-hra', 'kap5-nova-hra', 'kap45-nova-hra');
+  const ev = EVENT ? `event-${EVENT}-nova-hra` : byCh('nova-hra', 'kap2-nova-hra', 'kap3-nova-hra', 'kap4-nova-hra', 'kap5-nova-hra', 'kap45-nova-hra');
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
 }
@@ -6043,7 +6387,7 @@ addEventListener('keydown', e => {
   if (CH2 && e.code === 'Space' && !e.repeat) resistCurse();
   if (CH2 && e.code === 'KeyM' && state === 'play') toggleMap();
   if (CH2 && e.code === 'KeyN' && state === 'play') toggleNightmare();
-  if (DEBUG && e.code === 'KeyL') location.href = chapterUrl(CHAPTER % CHAPTERS + 1);   // další kapitola
+  if (DEBUG && e.code === 'KeyL' && !EVENT) location.href = chapterUrl(CHAPTER % CHAPTERS + 1);   // další kapitola (v Halloweenu je L paprsek)
   if (DEBUG && e.code === 'KeyP') godMode = !godMode;
   if (DEBUG && e.code === 'KeyK' && state === 'play') debugFinish();
   if (DEBUG && e.code === 'KeyJ' && CH5 && state === 'play') {
@@ -6051,7 +6395,8 @@ addEventListener('keydown', e => {
     if (enemyAlive(drzek)) enemyDie(drzek); else if (!factory.door.open) blowDoor(); else if (enemyAlive(mrzek)) { if (mrzek.state === 'sleep') setMrzek('patrol'); enemyDie(mrzek); }
   }
   if (DEBUG && e.code === 'KeyO') {
-    if (CH5) player.inv.granat += 3;
+    if (EV_XMAS) for (const n of xmas.clues) xmasFound(n);
+    else if (CH5) player.inv.granat += 3;
     else if (CH4) player.inv.health = 1;
     else if (CH3) Object.assign(player.inv, { drevo: true, platno: true, drzadlo: true, plechovka: player.inv.plechovka + 3 });
     else if (CH2) Object.assign(player.inv, { klic1: true, klic2: true, lepidlo: true, kost: player.inv.kost + 3 });
@@ -6075,7 +6420,8 @@ const DEBUG_SCENES = { hra: 'hrát', intro: 'intro', tutorial: 'tutoriál', vyle
 const DEBUG_ONLY_CH = { vyleceni: 1 };   // scény, které má jen jedna kapitola
 function debugScene(name) {
   if (cut) return;   // cutscénu nejdřív nech doběhnout nebo ji přeskoč
-  if (DEBUG_ONLY_CH[name] && DEBUG_ONLY_CH[name] !== CHAPTER) name = 'hra';
+  if (DEBUG_ONLY_CH[name] && (DEBUG_ONLY_CH[name] !== CHAPTER || EVENT)) name = 'hra';
+  if (EVENT && (name === 'cutscena' || name === 'trest')) name = 'hra';
   if (name === 'tutorial') return openTutorial();
   initAudio(); newRun(); state = 'play'; showScreen(null); hud(true);
   if (name === 'hra') lock();
@@ -6093,6 +6439,8 @@ function debugScene(name) {
     $('score').innerHTML = '<div class="sbox bad"><div class="stitle">KAPITOLA 1 · ŽEBŘÍČEK</div><div class="sbad">Sprostá slova sem nepatří.<br>Tvůj výsledek byl smazán.</div><div class="snote">Zkus to znovu a slušně.</div></div>';
     penaltyBanner(1840);
   }
+  else if (EV_XMAS && name === 'vyhra') { startGuess('Debug'); openGift(xmas.gifts.indexOf(xmas.bomb)); }
+  else if (EV_XMAS && name === 'prohra') { startGuess('Debug'); openGift(xmas.gifts.findIndex(g => g !== xmas.bomb)); }
   else if (name === 'vyhra') { if (CH5) return showCredits(); if (CHAPTER === 1) giveCure(); state = 'winScreen'; hud(false); showScreen('win'); }
   else if (name === 'prohra') {
     if (CH5) caught('Drzek tě chytil a vyplázl na tebe jazyk. Bléééé!', drzek, 'Drzek tě dostal');
@@ -6106,14 +6454,16 @@ function debugScene(name) {
 if (DEBUG) {
   const m = document.createElement('div'); m.id = 'dbgMenu';
   const labels = { 1: 'dveře', 2: 'Zrzek', 3: 'let', 4: 'blesk', 4.5: 'továrna', 5: 'útěk' };
-  const here = CH45 ? 4.5 : CHAPTER;
-  for (const n of [1, 2, 3, 4, 4.5, 5]) {
-    const row = document.createElement('div'); row.textContent = `${n === here ? '▶' : ' '} KAP ${n === 4.5 ? '4½' : n}:`;
+  const here = EVENT || (CH45 ? 4.5 : CHAPTER);
+  for (const n of [1, 2, 3, 4, 4.5, 5, 'vanoce', 'halloween']) {
+    const ev = typeof n === 'string';
+    const row = document.createElement('div'); row.textContent = `${n === here ? '▶' : ' '} ${ev ? n.toUpperCase() : 'KAP ' + (n === 4.5 ? '4½' : n)}:`;
     for (const k in DEBUG_SCENES) {
       if (DEBUG_ONLY_CH[k] && DEBUG_ONLY_CH[k] !== n) continue;
+      if (ev && (k === 'cutscena' || k === 'trest')) continue;
       const a = document.createElement('a');
       a.textContent = k === 'cutscena' ? 'cutscéna: ' + labels[n] : DEBUG_SCENES[k];
-      a.addEventListener('click', e => { e.stopPropagation(); if (n === here) debugScene(k); else location.href = chapterUrl(n, 'scena=' + k); });
+      a.addEventListener('click', e => { e.stopPropagation(); if (n === here) debugScene(k); else location.href = ev ? eventUrl(n) + '&scena=' + k : chapterUrl(n, 'scena=' + k); });
       row.appendChild(a);
     }
     m.appendChild(row);
@@ -6129,6 +6479,7 @@ if (DEBUG) {
 }
 // debug: rovnou splnit cíl kapitoly (spustí závěrečnou cutscénu)
 function debugFinish() {
+  if (EV_XMAS) return startGuess('Debug: hádej.');
   if (CH5) {
     // oba padouši poražení, medailonek celý, brána otevřená, hráč u ní
     for (const e of [drzek, mrzek]) { e.state = 'dead'; e.fall = 1; }
@@ -6163,6 +6514,7 @@ function updateEnemies(dt) {
   if (CH5) { updateDrzek(dt); if (state !== 'caught' && state !== 'cutscene') updateMrzek(dt); return; }
   if (CH4) return;
   if (CH3) return updateBilly(dt);
+  if (EV_XMAS) { updateBill(dt); if (state !== 'caught') updateBilly(dt); return; }
   if (!CH2) return updateBill(dt);
   updateZrzek(dt);
   if (state === 'caught') return;
@@ -6201,11 +6553,12 @@ function loop(now) {
   }
   if (CH5) updateBoom(dt);
   if (CH45) updateForestWorld(dt);
+  if (EV_XMAS) updateXmas(dt);
   if (GHOST) updateGhost(dt);
   updateAtmosphere(dt); updateHUD(dt); drawGrain(); drawMap();
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
-window.__game = { beasts, fly, scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, drzek, mrzek, factory, explode, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene };
+window.__game = { beasts, fly, scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, drzek, mrzek, factory, explode, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene, xmas, makeClues, newRun };
 </script>
 </body>
