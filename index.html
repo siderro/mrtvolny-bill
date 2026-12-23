@@ -737,12 +737,64 @@ const MAP45 = CH45 ? (function forestMap() {
   }
   return g.map(r => r.join(''));
 })() : null;
+// Halloween: bludiště, pokaždé jiné (generuje se při načtení stránky, po chycení se stránka načte znovu).
+// Logická mřížka LW × LH, každá buňka jsou 2 × 2 políčka chodby a mezi buňkami jedna řada zdi (živý plot).
+// Start (P) vlevo nahoře, východ vpravo dole v okraji mapy. K skříň ve slepé uličce, J dýně.
+const HALL_LW = 14, HALL_LH = 11;
+const hallMaze = EV_HALL ? (function makeMaze() {
+  const LW = HALL_LW, LH = HALL_LH, MW = LW * 3 + 1, MH = LH * 3 + 1, rnd = Math.random;
+  const g = Array.from({ length: MH }, () => Array(MW).fill('#'));
+  const deg = Array.from({ length: LH }, () => Array(LW).fill(0)), links = new Set();
+  for (let lr = 0; lr < LH; lr++) for (let lc = 0; lc < LW; lc++) for (let k = 0; k < 4; k++) g[lr * 3 + 1 + (k >> 1)][lc * 3 + 1 + (k & 1)] = '.';
+  const link = (c, r, c2, r2) => {
+    const key = [c, r, c2, r2].join(); if (links.has(key)) return; links.add(key);
+    deg[r][c]++; deg[r2][c2]++;
+    for (let k = 1; k <= 2; k++) { if (c2 > c) g[r * 3 + k][c * 3 + 3] = '.'; else g[r * 3 + 3][c * 3 + k] = '.'; }
+  };
+  // dokonalé bludiště (prohledávání do hloubky), pak pár průrazů navíc, ať se dá před obludou utéct dokola
+  const seen = new Set(['0,0']), stack = [[0, 0]];
+  while (stack.length) {
+    const [c, r] = stack[stack.length - 1];
+    const nb = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([x, y]) => x >= 0 && y >= 0 && x < LW && y < LH && !seen.has(x + ',' + y));
+    if (!nb.length) { stack.pop(); continue; }
+    const [x, y] = nb[rnd() * nb.length | 0]; seen.add(x + ',' + y); stack.push([x, y]);
+    link(Math.min(c, x), Math.min(r, y), Math.max(c, x), Math.max(r, y));
+  }
+  for (let lr = 0; lr < LH; lr++) for (let lc = 0; lc < LW; lc++) {
+    if (lc < LW - 1 && rnd() < .14) link(lc, lr, lc + 1, lr);
+    if (lr < LH - 1 && rnd() < .14) link(lc, lr, lc, lr + 1);
+  }
+  // tři větší plácky (blok 2 × 2 bez vnitřních zdí)
+  for (let k = 0; k < 3; k++) {
+    const c = 2 + (rnd() * (LW - 5) | 0), r = 1 + (rnd() * (LH - 3) | 0);
+    link(c, r, c + 1, r); link(c, r + 1, c + 1, r + 1); link(c, r, c, r + 1); link(c + 1, r, c + 1, r + 1);
+    g[r * 3 + 3][c * 3 + 3] = '.';
+  }
+  g[1][1] = 'P';
+  const exitR = (LH - 1) * 3 + 1;
+  g[exitR][MW - 1] = g[exitR + 1][MW - 1] = '.';
+  // skříně do slepých uliček, do rohu naproti vchodu
+  let wardrobes = 0;
+  for (let lr = 0; lr < LH && wardrobes < 10; lr++) for (let lc = 0; lc < LW && wardrobes < 10; lc++) {
+    if (deg[lr][lc] !== 1 || (lc === 0 && lr === 0) || (lc === LW - 1 && lr === LH - 1) || rnd() < .35) continue;
+    const x = lc * 3 + 1, y = lr * 3 + 1;
+    const openE = g[y][x + 2] === '.', openW = g[y][x - 1] === '.', openS = g[y + 2][x] === '.';
+    g[openS ? y : y + 1][openE ? x : openW ? x + 1 : x] = 'K'; wardrobes++;
+  }
+  // dýně u zdí
+  for (let k = 0, tries = 0; k < 16 && tries < 400; tries++) {
+    const c = 1 + (rnd() * (MW - 2) | 0), r = 1 + (rnd() * (MH - 2) | 0);
+    if (g[r][c] !== '.' || (c < 4 && r < 4) || ![g[r][c - 1], g[r][c + 1], g[r - 1][c], g[r + 1][c]].includes('#')) continue;
+    g[r][c] = 'J'; k++;
+  }
+  return { rows: g.map(r => r.join('')), exitR, deg };
+})() : null;
 // Vánoce: vila z kapitoly 1 bez vzkazů a mixéru, v obýváku stromeček (V)
 const MAPX = EV_XMAS ? MAP1.map((row, r) => {
   row = row.replace(/n/g, '.').replace('M', 'c');
   return r === 12 ? row.slice(0, 9) + 'V' + row.slice(10) : row;
 }) : null;
-const MAP = EV_XMAS ? MAPX : byCh(MAP1, MAP2, MAP3, undefined, MAP5, MAP45);
+const MAP = EV_HALL ? hallMaze.rows : EV_XMAS ? MAPX : byCh(MAP1, MAP2, MAP3, undefined, MAP5, MAP45);
 const H = MAP.length, W = MAP[0].length;
 const CELL = 2.5, WALL_H = CH5 ? 4.5 : 3.0;   // továrna má vysoký strop
 const SOLID = new Set('#cMTbBKStpFRxWgOCAYLQUXEjhV');
@@ -778,7 +830,7 @@ const NOTES = CH5 ? {
   '29,2': 'I C U.<br>I C U.<br>I SEE YOU.<br><br>Napsal si to na košili sám, aby nezapomněl, že pořád ještě vidí.',
   '14,13': 'Nevidí očima, ty má zašité. Vidí skrz ten kámen na klobouku.<br><br>Nelez mu do světla. Baterka ho láká. Když se plížíš potmě, přehlédne tě.<br><br>Ve skříních se dá schovat, jen tě nesmí vidět, jak do ní lezeš.',
 };
-const PATROL = CH5 ? [[3,2],[12,1],[18,4],[6,9],[11,7],[17,9],[3,12],[12,12],[18,15],[8,15],[3,18],[10,18],[17,18]] : ATTIC ? [[3,5],[9,5],[9,2],[10,8],[18,5],[19,2],[20,7],[28,3],[29,7],[31,5],[3,8]] : CH2
+let PATROL = EV_HALL ? [] : CH5 ? [[3,2],[12,1],[18,4],[6,9],[11,7],[17,9],[3,12],[12,12],[18,15],[8,15],[3,18],[10,18],[17,18]] : ATTIC ? [[3,5],[9,5],[9,2],[10,8],[18,5],[19,2],[20,7],[28,3],[29,7],[31,5],[3,8]] : CH2
   ? [[7,7],[20,4],[24,8],[42,7],[10,11],[30,12],[6,17],[22,15],[27,20],[38,18],[12,23],[34,24],[8,28],[23,28],[36,31]]
   : [[4,4],[12,5],[21,3],[28,3],[8,8],[20,9],[28,8],[6,14],[15,14],[23,12],[28,12],[25,21],[15,19]];
 const CREAKY = new Set();        // "c,r" vrzajících prken (kapitola 3)
@@ -814,6 +866,7 @@ const FRIDGE_SPOT = [22, 17];
 const BILL_START = [27, 3];
 
 function floorType(c, r) {
+  if (EV_HALL) return 'forest';
   if (CH45) return MAP[r][c] === ',' ? 'path' : 'forest';
   if (ATTIC) return 'plank';
   if (CH5) return 'concrete';
@@ -836,8 +889,8 @@ const RES_SCALE = 0.38;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
-const FOG_DENSITY = byCh(0.06, 0.07, 0.06, undefined, 0.05, 0.055);
-const FOG_COLOR = byCh(0x030303, 0x07030a, 0x040507, undefined, 0x060504, 0x05070b);
+const FOG_DENSITY = EV_HALL ? .05 : byCh(0.06, 0.07, 0.06, undefined, 0.05, 0.055);
+const FOG_COLOR = EV_HALL ? 0x0a0612 : byCh(0x030303, 0x07030a, 0x040507, undefined, 0x060504, 0x05070b);
 scene.fog = new THREE.FogExp2(FOG_COLOR, FOG_DENSITY);
 
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 70);
@@ -852,7 +905,7 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const HEMI_COLOR = byCh(0x3a4458, 0x3a2458, 0x2c3446, undefined, 0x40404a, 0x4a5a78), HEMI_INT = byCh(1.4, 1.2, 1.1, undefined, 1.2, 1.8);
+const HEMI_COLOR = EV_HALL ? 0x5a4a80 : byCh(0x3a4458, 0x3a2458, 0x2c3446, undefined, 0x40404a, 0x4a5a78), HEMI_INT = EV_HALL ? 1.5 : byCh(1.4, 1.2, 1.1, undefined, 1.2, 1.8);
 const hemi = new THREE.HemisphereLight(HEMI_COLOR, CH2 ? 0x160a1c : 0x1c120a, HEMI_INT);
 scene.add(hemi);
 
@@ -1140,8 +1193,8 @@ if (ATTIC) {
   });
 }
 
-// Kapitola 4½: les (mech a jehličí, rozbahněná stezka, kůra)
-if (CH45) {
+// Kapitola 4½: les (mech a jehličí, rozbahněná stezka, kůra); tráva a mech i pro halloweenské bludiště
+if (CH45 || EV_HALL) {
   Object.assign(TEX, {
     forest: canvasTex(64, 64, (g, w, h) => {
       g.fillStyle = '#2a3a1c'; g.fillRect(0, 0, w, h);
@@ -1162,6 +1215,31 @@ if (CH45) {
   Object.assign(MAT, {
     forest: lam({ map: TEX.forest }), path: lam({ map: TEX.path }), bark: lam({ map: TEX.bark }),
     needles: lam({ color: 0x1a3420 }), needles2: lam({ color: 0x224028 }), bush: lam({ color: 0x2a4a24 }),
+  });
+}
+
+// Halloween: živý plot, vyřezávané dýně, nápis VÝCHOD
+if (EV_HALL) {
+  Object.assign(TEX, {
+    hedge: canvasTex(64, 80, (g, w, h) => {
+      g.fillStyle = '#0e2010'; g.fillRect(0, 0, w, h);
+      speckle(g, w, h, 900, ['#142c16', '#081408', '#1a361c', '#0a1a0a', '#20401e'], 2);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, h * .85, w, h * .15);
+    }),
+    pumpkinFace: canvasTex(64, 64, (g, w, h) => {
+      g.clearRect(0, 0, w, h); g.fillStyle = '#ffd040';
+      for (const x of [16, 48]) { g.beginPath(); g.moveTo(x - 9, 28); g.lineTo(x, 12); g.lineTo(x + 9, 28); g.fill(); }
+      g.beginPath(); g.moveTo(32, 30); g.lineTo(27, 38); g.lineTo(37, 38); g.fill();
+      g.beginPath(); g.moveTo(8, 42);
+      for (let k = 0; k <= 8; k++) g.lineTo(8 + k * 6, k % 2 ? 48 : 42);
+      g.lineTo(56, 50); g.quadraticCurveTo(32, 64, 8, 50); g.fill();
+    }),
+    exitHall: labelTex('VÝCHOD', '#0a5a1a', '#c8ffd0', 64, 24, 12),
+  });
+  Object.assign(MAT, {
+    hedge: lam({ map: TEX.hedge }), pumpkin: lam({ color: 0xe06a10, emissive: 0x401800 }), stem: lam({ color: 0x3a5a1a }),
+    pumpkinFace: new THREE.MeshBasicMaterial({ map: TEX.pumpkinFace, transparent: true, depthWrite: false }),
+    exitHall: new THREE.MeshBasicMaterial({ map: TEX.exitHall }),
   });
 }
 
@@ -1262,7 +1340,7 @@ function hideWall(c, r) {
     }
     if (near) (conc ? cellar : normal).push([c, r]);
   }
-  for (const [list, mat] of [[normal, byCh(MAT.wall, MAT.scratched, MAT.atticWall, undefined, MAT.factoryWall)], [cellar, CH2 ? MAT.scratched : CH5 ? MAT.factoryWall : MAT.concreteWall]]) {
+  for (const [list, mat] of [[normal, EV_HALL ? MAT.hedge : byCh(MAT.wall, MAT.scratched, MAT.atticWall, undefined, MAT.factoryWall)], [cellar, CH2 ? MAT.scratched : CH5 ? MAT.factoryWall : MAT.concreteWall]]) {
     if (!list.length) continue;
     const im = new THREE.InstancedMesh(box(CELL, WALL_H, CELL), mat, list.length);
     list.forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, WALL_H / 2, r * CELL); im.setMatrixAt(i, tmpM); wallInst[c + ',' + r] = [im, i]; });
@@ -1280,7 +1358,7 @@ function hideWall(c, r) {
     groups[k].forEach(([c, r], i) => { tmpM.makeTranslation(c * CELL, 0, r * CELL); im.setMatrixAt(i, tmpM); });
     im.receiveShadow = true; scene.add(im);
   }
-  if (ATTIC || CH45) return;   // půda má místo stropu šikmou střechu (buildAttic), les nebe
+  if (ATTIC || CH45 || EV_HALL) return;   // půda má místo stropu šikmou střechu (buildAttic), les a bludiště nebe
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W * CELL, H * CELL), MAT.ceiling);
   ceil.rotation.x = Math.PI / 2; ceil.position.set((W - 1) * CELL / 2, WALL_H, (H - 1) * CELL / 2); scene.add(ceil);
 })();
@@ -1297,6 +1375,8 @@ const barSpots = [];             // [x, z] tyčí mříže
 let attic = null;                // kapitola 3: { glider, wing, benchFront, windowPos, sky, moon, ... }
 let factory = null;              // kapitola 5: { door, gate, barrels, presses, belts, hole, ... }
 let xmasTree = null;             // Vánoce: { pos, bulbs, star, light }
+let hallExit = null;             // Halloween: { pos, glow, cell } brána ven
+const pumpkinLamps = [];         // Halloween: svítící dýně, do lamps se přidají, až lamps vznikne
 const presses = [], beltBoxes = [], barrels = [];
 
 (function buildFurniture() {
@@ -1383,6 +1463,7 @@ const presses = [], beltBoxes = [], barrels = [];
       }
       case 'Y': addMesh(box(CELL - .5, 7, CELL - .5), MAT.brick, x, 3.5, z, { cast: true }); break;
       case 'V': buildXmasTree(x, z); break;
+      case 'J': buildPumpkin(c, r); break;
       case 'v': { const m = addMesh(new THREE.PlaneGeometry(CELL, CELL), MAT.creaky, x, .004, z); m.rotation.x = -Math.PI / 2; break; }
       case 'L': {
         // pásová linka: rám, pás a válečky; po pásu jezdí bedýnky
@@ -1437,6 +1518,7 @@ const presses = [], beltBoxes = [], barrels = [];
   }
   if (ATTIC) return buildAttic();
   if (CH5) return buildFactory();
+  if (EV_HALL) return buildHallExit();
   if (CH45) return;
   if (CH2) {
     const g1 = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshLambertMaterial({ map: TEX.graffitiZ, transparent: true }));
@@ -1674,6 +1756,30 @@ function buildXmasTree(x, z) {
   xmasTree = { pos: new THREE.Vector3(x, 1.2, z), bulbs, star, light };
 }
 
+// Halloween: dýně u živého plotu (každá druhá svítí) a brána VÝCHOD v pravém okraji bludiště
+function buildPumpkin(c, r) {
+  // přisunout ke zdi
+  const dc = cellAt(c - 1, r) === '#' ? -1 : cellAt(c + 1, r) === '#' ? 1 : 0, dr = dc ? 0 : cellAt(c, r - 1) === '#' ? -1 : 1;
+  const x = c * CELL + dc * .8, z = r * CELL + dr * .8, s = .7 + Math.random() * .4;
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(-dc, -dr); scene.add(g);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(.32 * s, 10, 7), MAT.pumpkin); body.scale.y = .8; body.position.y = .26 * s; body.castShadow = true; g.add(body);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(.03, .05, .14, 5), MAT.stem); stem.position.y = .5 * s; g.add(stem);
+  const lit = pumpkinLamps.length < 9 && Math.random() < .6;   // svítí zhruba každá druhá, nejvýš devět (světla jsou drahá)
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(.46 * s, .46 * s), lit ? MAT.pumpkinFace.clone() : MAT.pumpkinFace); face.position.set(0, .27 * s, .3 * s); g.add(face);
+  if (lit) { const l = new THREE.PointLight(0xff8a20, 14, 7, 1.6); l.position.set(0, .6, .5); g.add(l); pumpkinLamps.push({ light: l, bulb: face, base: 14, color: new THREE.Color(0xffffff), flick: 0, next: 1 + Math.random() * 6 }); }
+}
+function buildHallExit() {
+  const x = (W - 1) * CELL, z = (hallMaze.exitR + .5) * CELL;
+  for (const sz of [-1, 1]) addMesh(box(.4, 4, .4), MAT.woodDark, x, 2, z + sz * CELL, { cast: true });
+  addMesh(box(.4, .4, 2 * CELL + .4), MAT.woodDark, x, 4, z);
+  const sign = addMesh(new THREE.PlaneGeometry(1.8, .65), MAT.exitHall, x - .25, 3.4, z); sign.rotation.y = -Math.PI / 2;
+  const glow = new THREE.PointLight(0x30ff60, 30, 12, 1.5); glow.position.set(x - 1.5, 2.6, z); scene.add(glow);
+  // měsíc nad bludištěm
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(6, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff0c0, fog: false }));
+  moon.position.set(W * CELL * .6, 60, -40); scene.add(moon);
+  hallExit = { pos: new THREE.Vector3(x, 1.5, z), glow, cell: [W - 2, hallMaze.exitR] };
+}
+
 // Lampy
 const lamps = [];
 function addLamp(c, r, color = 0xffc070, intensity = 9, dist = 9) {
@@ -1697,8 +1803,9 @@ if (CH5) {
 } else if (ATTIC) {
   // pár slabých žárovek na vazných trámech, zbytek je tma
   addLamp(8, 5, 0xffb070, 3, 7); addLamp(20, 5, 0xffa060, 3, 7); addLamp(29, 5, 0xffb070, 2.5, 7);
-} else if (CH45) {
-  // v lese žádné lampy: baterka, blesky a světla továrny
+} else if (CH45 || EV_HALL) {
+  // v lese žádné lampy: baterka, blesky a světla továrny; v bludišti svítí dýně (buildPumpkin)
+  lamps.push(...pumpkinLamps);
 } else if (CH2) {
   // ve sklepě svítí jen fialová světla
   addLamp(7, 5, 0xb040ff, 8); addLamp(21, 5, 0x8a40ff, 6); addLamp(36, 7.5, 0xa030ff, 7); addLamp(22, 11.5, 0x9050ff, 6);
@@ -1824,7 +1931,7 @@ function initAudio() {
     const rn2 = noiseSrc(), lp2 = actx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 320;
     const g2 = actx.createGain(); g2.gain.value = 1.6; rn2.connect(lp2); lp2.connect(g2); g2.connect(rainGain); rn2.start(0, 1);
   }
-  if (!CH2 && !CH5) return;
+  if (!CH2 && !CH5 && !EV_HALL) return;
   // pes má vlastní prostorový zvuk; v kapitole 2 billBus mluví Zrzkovým hlasem
   // v kapitole 5 patří billBus Drzkovi a dogBus Mrzkovi
   dogPanner = actx.createPanner();
@@ -2228,6 +2335,7 @@ function makeNoise(p, radius) {
   if (CH3) return billyHear(p, radius);
   if (CH2) return zrzekHear(p, radius);
   if (EV_XMAS) billyHear(p, radius);   // o Vánocích slyší Billy i Bill
+  if (EV_HALL) { zrzekHear(p, radius); billyHear(p, radius); forestHear(p, radius); factoryHear(p, radius); }   // v bludišti slyší všichni
   if (bill.state === 'limca' || bill.state === 'cured' || state !== 'play') return;
   const d = Math.hypot(p.x - bill.pos.x, p.z - bill.pos.z);
   const eff = lineOfSight(bill.pos.x, bill.pos.z, p.x, p.z) ? radius : radius * .65;
@@ -2365,7 +2473,7 @@ function animateBill(dt) {
 // Hlídkuje sklepem. Když tě uvidí, proklíná tě: kletba roste, dokud jsi mu na očích.
 // Mezerníkem se bráníš. Když kletba dojde na konec, jsi jeho otrok.
 // ===================================================================
-const zrzek = CH2 ? (function buildZrzek() {
+const zrzek = CH2 || EV_HALL ? (function buildZrzek() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const robe = lam({ color: 0x3a1650 }), skin = lam({ color: 0xc8a890 }), hairM = lam({ color: 0xd8501a, emissive: 0x401000 });
   const gown = new THREE.Mesh(new THREE.CylinderGeometry(.24, .5, 1.5, 10), robe); gown.position.y = .75; gown.castShadow = true; body.add(gown);
@@ -2553,7 +2661,7 @@ function resistCurse() {
 // Zavřený v kotci. Po vypuštění kouše každého, koho vidí, ale nejvíc nesnáší Zrzka.
 // Kost ho na chvíli zabaví.
 // ===================================================================
-const dog = CH2 ? (function buildDog() {
+const dog = CH2 || EV_HALL ? (function buildDog() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const fur = lam({ color: 0xe8e4da }), furD = lam({ color: 0xc8c0b0 }), toothM = lam({ color: 0xfffff0, emissive: 0x404038 });
   const torso = new THREE.Mesh(box(.38, .42, 1.05), fur); torso.position.y = .72; torso.castShadow = true; body.add(torso);
@@ -2653,6 +2761,12 @@ function updateDog(dt) {
       }
       break;
     }
+    case 'roam':
+      // Halloween: volně běhá bludištěm, zblízka tě ucítí
+      if (seen > 0) { dogSetState('chase'); break; }
+      patrolStep(d, PATROL, dt, 2.2);
+      d.barkT -= dt; if (d.barkT <= 0) { SFX.growl(); d.barkT = 5 + Math.random() * 6; }
+      break;
     case 'fetch': {
       const it = d.target;
       if (!it || !it.alive) { d.target = null; dogSetState('hunt'); break; }
@@ -2689,7 +2803,7 @@ function updateDog(dt) {
         actorFollow(d, dt, 4.4);
       }
       d.barkT -= dt; if (d.barkT <= 0) { SFX.bark(); d.barkT = 1 + Math.random(); }
-      if (d.sinceSeen > 2.5) dogSetState('hunt');
+      if (d.sinceSeen > 2.5) dogSetState(EV_HALL ? 'roam' : 'hunt');
       if (playing && !player.hidden && !godMode && dPlayer < 1.0) { caught('Divoký ovčák má veliké zuby. A ty jsi byl moc blízko.', dog, 'Pes tě rozkousal'); return; }
       break;
     }
@@ -2721,7 +2835,7 @@ function animateDog(dt) {
   d.body.position.y = d.state === 'done' ? -.15 : d.speed > 0 ? Math.abs(Math.cos(d.walkT)) * .04 : 0;
   d.body.rotation.x = d.state === 'done' ? -.25 : 0;
   // dvířka kotce se rozletí
-  if (kennelDoor.opening && kennelDoor.open < 1) { kennelDoor.open = Math.min(1, kennelDoor.open + dt * 1.5); kennelDoor.group.rotation.y = -1.7 * kennelDoor.open; }
+  if (kennelDoor?.opening && kennelDoor.open < 1) { kennelDoor.open = Math.min(1, kennelDoor.open + dt * 1.5); kennelDoor.group.rotation.y = -1.7 * kennelDoor.open; }
 }
 
 // ===================================================================
@@ -2729,7 +2843,7 @@ function animateDog(dt) {
 // Zrzek ji proklel taky: oči má bílé a prázdné a nevidí nic. Zato slyší každé vrznutí.
 // Jde po zvuku: kroky, běh, vrzající prkna, zatloukání, hozená plechovka.
 // ===================================================================
-const billy = CH3 || EV_XMAS ? (function buildBilly() {
+const billy = CH3 || EV_XMAS || EV_HALL ? (function buildBilly() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skin = lam({ color: 0x8a9088 }), dress = lam({ map: TEX.shirt, color: 0xa09090 }), hairM = lam({ color: 0x0c0a0a });
   const gown = new THREE.Mesh(new THREE.CylinderGeometry(.2, .42, 1.35, 10), dress); gown.position.y = .7; gown.castShadow = true; body.add(gown);
@@ -3141,7 +3255,7 @@ function confetti(el) {
 // Mrzek je znetvořený a pomalý. Když zařve, rozběhne se jako býk; po nárazu do zdi je chvíli omráčený.
 // Dotek znamená konec, jako v předchozích kapitolách. Jeden granát padoucha porazí a ten upustí půlku medailonku.
 // ===================================================================
-const drzekFace = CH5 ? canvasTex(64, 64, (g, w, h) => {
+const drzekFace = CH5 || EV_HALL ? canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = '#d8a888'; g.fillRect(0, 0, w, h);
   speckle(g, w, h, 30, ['rgba(160,80,40,.7)'], 2);
   // jedno obočí drze zdvižené
@@ -3152,7 +3266,7 @@ const drzekFace = CH5 ? canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = '#5a0a0a'; g.beginPath(); g.moveTo(12, 39); g.quadraticCurveTo(30, 60, 54, 36); g.quadraticCurveTo(32, 48, 12, 39); g.fill();
   g.fillStyle = '#f0f0e0'; g.beginPath(); g.moveTo(15, 40); g.quadraticCurveTo(32, 49, 51, 38); g.lineTo(50, 41); g.quadraticCurveTo(32, 51, 16, 42); g.fill();
 }) : null;
-const mrzekFace = CH5 ? canvasTex(64, 64, (g, w, h) => {
+const mrzekFace = CH5 || EV_HALL ? canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = '#6a7a58'; g.fillRect(0, 0, w, h);
   stains(g, w, h, 5, 'rgba(40,30,20,.6)'); stains(g, w, h, 3, 'rgba(120,60,60,.5)');
   // propadlé důlky (oči svítí zvlášť), jizva se stehy, křivá tlama
@@ -3163,7 +3277,7 @@ const mrzekFace = CH5 ? canvasTex(64, 64, (g, w, h) => {
   g.fillStyle = '#d8d0a0'; for (let k = 0; k < 7; k++) { const x = 12 + k * 6.5, y = 44 - k * .8; g.fillRect(x, y, 3, 4 + (k % 3) * 2); g.fillRect(x + 2, 52 - (k % 2) * 3, 3, 4); }
 }) : null;
 
-const drzek = CH5 ? (function buildDrzek() {
+const drzek = CH5 || EV_HALL ? (function buildDrzek() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skin = lam({ color: 0xd8a888 }), overall = lam({ color: 0x2a4a8a }), shirt = lam({ color: 0xd89a20 }), capM = lam({ color: 0xc01818 }), hairM = lam({ color: 0x3a2412 });
   const legs = [];
@@ -3204,7 +3318,7 @@ const drzek = CH5 ? (function buildDrzek() {
   };
 })() : null;
 
-const mrzek = CH5 ? (function buildMrzek() {
+const mrzek = CH5 || EV_HALL ? (function buildMrzek() {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const skin = lam({ color: 0x6a7a58 }), pants = lam({ color: 0x2a2018 }), apron = lam({ color: 0x4a2a14 });
   const legs = [];
@@ -3405,7 +3519,7 @@ function updateMrzek(dt) {
       break;
     case 'patrol':
       if (seen > 0) { setMrzek('chase'); break; }
-      patrolStep(m, MRZEK_PATROL, dt, 1.1);
+      patrolStep(m, EV_HALL ? PATROL : MRZEK_PATROL, dt, 1.1);
       m.voiceT -= dt; if (m.voiceT <= 0) { SFX.groan(); m.voiceT = 6 + Math.random() * 6; }
       break;
     case 'investigate':
@@ -3434,8 +3548,10 @@ function updateMrzek(dt) {
       // narazil do zdi nebo do stroje: je omráčený
       if (m.phaseT > .15 && m.pos.distanceTo(before) < 7.5 * dt * .35) {
         setMrzek('stunned'); SFX.thud();
-        factory.shake = Math.max(factory.shake, Math.max(0, 1 - dP / 14));
-        puff(m.pos.clone().addScaledVector(m.dir, .8).setY(1.5), 4, .6, .8, .7);
+        if (factory) {
+          factory.shake = Math.max(factory.shake, Math.max(0, 1 - dP / 14));
+          puff(m.pos.clone().addScaledVector(m.dir, .8).setY(1.5), 4, .6, .8, .7);
+        } else ghost.shake = Math.max(ghost.shake, Math.max(0, .8 - dP / 16));   // v bludišti není továrna, otřese kamerou duch
       } else if (m.phaseT > 1.7) { setMrzek('recover'); }
       break;
     }
@@ -3453,7 +3569,7 @@ function updateMrzek(dt) {
     caught(m.state === 'charge' ? 'Mrzek tě v rozběhu smetl jako býk. Křup.' : 'Mrzek tě sevřel obří pěstí. Křup.', m, 'Mrzek tě rozdrtil'); return;
   }
   if (enemyAtLocker(m)) { caught('Vyrval dvířka skříňky i s tebou.', m, 'Mrzek tě rozdrtil'); return; }
-  if (m.speed > 0) { m.stepAcc += m.speed * dt; if (m.stepAcc > (m.state === 'charge' ? 1.6 : 1.1)) { m.stepAcc = 0; SFX.mrzekStep(); if (m.state === 'charge' && dP < 10) factory.shake = Math.max(factory.shake, .3); } }
+  if (m.speed > 0) { m.stepAcc += m.speed * dt; if (m.stepAcc > (m.state === 'charge' ? 1.6 : 1.1)) { m.stepAcc = 0; SFX.mrzekStep(); if (m.state === 'charge' && dP < 10 && factory) factory.shake = Math.max(factory.shake, .3); } }
   animateMrzek(dt);
 }
 function animateMrzek(dt) {
@@ -3825,7 +3941,7 @@ function buildBeast(o) {
   o.decor(e);
   return e;
 }
-const medrich = CH45 ? buildBeast({
+const medrich = CH45 || EV_HALL ? buildBeast({
   name: 'Medřich Bedřich', track: 'medved-chytil', fur: 0x3a2616, furD: 0x24160c, eye: 0xff3010, gap: 1.2, ears: 1.6, stride: 2.2, heavy: true,
   w: .8, h: .8, len: 1.5, legH: .6, legW: .26, head: .5, snout: .28, headY: .62, scale: 1.35,
   decor(e) {
@@ -3835,7 +3951,7 @@ const medrich = CH45 ? buildBeast({
     const t = new THREE.Mesh(box(.14, .14, .14), e.fur); e.tail.add(t);
   },
 }) : null;
-const krnec = CH45 ? buildBeast({
+const krnec = CH45 || EV_HALL ? buildBeast({
   name: 'Krnec', track: 'kanec-chytil', fur: 0x2a1e16, furD: 0x1a120c, eye: 0xff5020, gap: 1.0, ears: 1, stride: 4.2, heavy: false,
   w: .62, h: .64, len: 1.15, legH: .32, legW: .14, head: .46, snout: .3, headY: .42, scale: 1.25, noseM: lam({ color: 0x8a5050 }),
   decor(e) {
@@ -3846,7 +3962,7 @@ const krnec = CH45 ? buildBeast({
     const t = new THREE.Mesh(box(.04, .04, .22), e.furD); t.position.z = -.1; t.rotation.x = .6; e.tail.add(t);
   },
 }) : null;
-const arnost = CH45 ? buildBeast({
+const arnost = CH45 || EV_HALL ? buildBeast({
   name: 'Arnošt', track: 'vlk-chytil', fur: 0x4a4a50, furD: 0x2c2c32, eye: 0xffe040, gap: 1.0, ears: .7, stride: 3, heavy: false,
   w: .34, h: .42, len: 1.15, legH: .62, legW: .1, head: .32, snout: .32, headY: .78, scale: 1.2,
   decor(e) {
@@ -3855,8 +3971,8 @@ const arnost = CH45 ? buildBeast({
     const t = new THREE.Mesh(box(.09, .09, .55), e.fur); t.position.z = -.26; e.tail.add(t); e.tail.rotation.x = .7;
   },
 }) : null;
-const beasts = CH45 ? [medrich, krnec, arnost] : [];
-for (const [e, k] of [[medrich, '3'], [krnec, '4'], [arnost, '5']]) if (e) e.home.set(BEAST_STARTS[k][0] * CELL, 0, BEAST_STARTS[k][1] * CELL);
+const beasts = CH45 || EV_HALL ? [medrich, krnec, arnost] : [];
+if (CH45) for (const [e, k] of [[medrich, '3'], [krnec, '4'], [arnost, '5']]) e.home.set(BEAST_STARTS[k][0] * CELL, 0, BEAST_STARTS[k][1] * CELL);
 
 // zvuky zvířat: každé má vlastní prostorový zdroj
 function beastBus(e) {
@@ -3929,7 +4045,7 @@ function beastSearch(e, dt, speed) {
 function beastLost(e) { if (actorSetGoal(e, e.lastSeen)) { beastSet(e, 'investigate'); e.look = 0; } else beastSet(e, 'patrol'); }
 function beastCaught(e, dP, reach, reason, title) {
   if (godMode || dP > reach || (state !== 'play' && state !== 'note')) return false;
-  caught(reason + ' Probudíš se zase na rogalu…', e, title);
+  caught(reason + (CH45 ? ' Probudíš se zase na rogalu…' : ''), e, title);
   return true;
 }
 const distP = e => Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
@@ -4143,6 +4259,173 @@ function backToFlight() {
 }
 
 // ===================================================================
+// HALLOWEENSKÝ EVENT: BLUDIŠTĚ PŘÍŠER (hraje se v říjnu)
+// Ve živém plotu straší všechny obludy ze hry a každá se chová jako ve své kapitole:
+// Bill vidí drahokamem, Zrzek proklíná, pes čmuchá, Billy slyší, halucinace létají, zvířata z lesa, Drzek dělá ksichty, Mrzek se rozbíhá.
+// L = paprsek: na vteřinu ukáže cestu k východu (3× za hru). Chycení = znovu od začátku v novém bludišti.
+// ===================================================================
+const hall = { beams: 3, beamT: 0, cast: [], birds: [] };
+const HALL_HUNT = new Set(['chase', 'curse', 'notice', 'taunt', 'retreat', 'windup', 'charge', 'rear', 'stalk', 'howl', 'lunge', 'dive']);
+// paprsek: světelný pás po zemi a sloupy světla v zatáčkách (je vidět i přes živý plot)
+const hallBeamMesh = EV_HALL ? (() => {
+  const mat = new THREE.MeshBasicMaterial({ color: 0x60ffd0, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const strip = new THREE.InstancedMesh(box(.35, .05, 1), mat, 400), pillars = new THREE.InstancedMesh(box(.14, 9, .14), mat, 200);
+  strip.visible = pillars.visible = false; strip.frustumCulled = pillars.frustumCulled = false;
+  scene.add(strip, pillars);
+  return { mat, strip, pillars };
+})() : null;
+function makeHallBird() {
+  const b = makeHallucination();
+  scene.remove(b.g);
+  const root = new THREE.Group(); root.add(b.g); scene.add(root);
+  b.g.visible = true; b.g.position.y = 1.7; b.g.rotation.y = Math.PI; b.g.scale.setScalar(.8);
+  const [h, sat, l] = BIRD_HUES[Math.random() * BIRD_HUES.length | 0]; b.base.setHSL(h, sat, l * 1.4); birdColor(b, b.base);
+  return Object.assign(b, { root, head: b.g, pos: root.position, yaw: 0, state: 'patrol', path: null, pi: 0, goal: null, speed: 0, wait: 0, patrolIdx: 0,
+    sinceSeen: 99, lastSeen: new THREE.Vector3(), phaseT: 0, repath: 0, gap: 1.3, catchPose() {} });
+}
+// halucinace: poletuje bludištěm, a když tě zahlédne, střemhlav letí na tebe. Za roh nevidí.
+function updateHallBird(b, dt) {
+  b.speed = 0; b.phaseT += dt;
+  const dP = distP(b), see = (state === 'play' || state === 'note') && !player.hidden && !godMode && dP < 11 && lineOfSight(b.pos.x, b.pos.z, player.pos.x, player.pos.z);
+  if (see) { b.lastSeen.copy(player.pos); b.sinceSeen = 0; } else b.sinceSeen += dt;
+  if (b.state === 'patrol') {
+    patrolStep(b, PATROL, dt, 2.4);
+    if (see && b.phaseT > 1) { b.state = 'dive'; b.phaseT = 0; SFX.chirp(1); SFX.roar(.8); }
+  } else {
+    if (see && walkLine(b.pos.x, b.pos.z, player.pos.x, player.pos.z)) {
+      const dx = player.pos.x - b.pos.x, dz = player.pos.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
+      actorMove(b, dx / l, dz / l, 4.3, dt);
+    } else { b.repath -= dt; if (b.repath <= 0 || !b.path) { actorSetGoal(b, b.lastSeen); b.repath = .5; } actorFollow(b, dt, 4.3); }
+    if (b.sinceSeen > 2) { b.state = 'patrol'; b.path = null; b.phaseT = 0; }
+  }
+  b.root.rotation.y = b.yaw;
+  b.g.position.y = 1.7 + Math.sin(time * 2 + b.phase) * .25 - (b.state === 'dive' ? .25 : 0);
+  const fl = Math.sin(time * 9 + b.phase);
+  for (const w of b.wings) { w.shoulder.rotation.z = w.sx * (.35 + fl * .85); w.shoulder.rotation.x = -.25; w.elbow.rotation.z = .2 + Math.sin(time * 9 + b.phase - .8) * .55; }
+  b.tail.forEach((seg, i) => { seg.rotation.y = Math.sin(time * 4 + b.phase - i * .7) * .32; });
+  b.flickT -= dt;
+  if (b.flickOn > 0) { b.flickOn -= dt; if (b.flickOn <= 0) birdColor(b, b.base); }
+  if (b.flickT <= 0) { b.flickT = .3 + Math.random() * 1.2; b.flickOn = .05 + Math.random() * .15; birdColor(b, flickColor()); }
+  if (see && dP < .9) { caught('Halucinace ti vletěla přímo do obličeje.', b, 'Halucinace tě dostala'); return true; }
+  return false;
+}
+// rozmístění: logické buňky daleko od startu, navzájem aspoň tři buňky od sebe
+function hallSpots(n) {
+  const cand = shuffle([...Array(HALL_LW * HALL_LH).keys()].map(i => [i % HALL_LW, i / HALL_LW | 0]).filter(([c, r]) => c + r >= 6));
+  const out = [];
+  for (const p of cand) if (out.length < n && out.every(q => Math.max(Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1])) >= 3)) out.push(p);
+  for (const p of cand) if (out.length < n && !out.includes(p)) out.push(p);
+  return out;
+}
+const hallCell = (lc, lr) => [[0, 0], [1, 1], [1, 0], [0, 1]].map(([dc, dr]) => [lc * 3 + 1 + dc, lr * 3 + 1 + dr]).find(([c, r]) => !isSolid(c, r));
+function newRunHall() {
+  if (!hall.cast.length) {
+    hall.birds = [0, 1, 2].map(makeHallBird);
+    hall.cast = [
+      { e: bill, name: 'BILL', up: updateBill }, { e: zrzek, name: 'ZRZEK', up: updateZrzek }, { e: dog, name: 'PES', up: updateDog },
+      { e: billy, name: 'BILLY', up: updateBilly }, { e: drzek, name: 'DRZEK', up: updateDrzek }, { e: mrzek, name: 'MRZEK', up: updateMrzek },
+      { e: medrich, name: 'MEDŘICH BEDŘICH', up: updateMedrich, beast: true }, { e: krnec, name: 'KRNEC', up: updateKrnec, beast: true },
+      { e: arnost, name: 'ARNOŠT', up: updateArnost, beast: true },
+      ...hall.birds.map(b => ({ e: b, name: 'HALUCINACE', up: dt => updateHallBird(b, dt) })),
+    ];
+  }
+  // každá obluda má svůj kus bludiště: hlídkuje jen kolem místa, kde začala
+  hallSpots(hall.cast.length).forEach(([lc, lr], i) => {
+    const e = hall.cast[i].e, [c, r] = hallCell(lc, lr);
+    e.pos.set(c * CELL, 0, r * CELL); e.yaw = Math.random() * 6;
+    e.hallPatrol = [];
+    for (let y = Math.max(0, lr - 4); y <= Math.min(HALL_LH - 1, lr + 4); y++) for (let x = Math.max(0, lc - 4); x <= Math.min(HALL_LW - 1, lc + 4); x++) e.hallPatrol.push(hallCell(x, y));
+    if (hall.cast[i].beast) e.home.copy(e.pos);
+  });
+  Object.assign(bill, { wait: 2, patrolIdx: -1 });
+  const z = zrzek;
+  Object.assign(z, { state: 'patrol', path: null, goal: null, wait: 2, look: 0, sinceSeen: 99, phaseT: 0, cast: 0, fall: 0 });
+  z.body.rotation.x = 0; z.body.position.set(0, 0, 0); z.beam.visible = false;
+  Object.assign(dog, { state: 'roam', path: null, goal: null, wait: 1, sinceSeen: 99, phaseT: 0, target: null, barkT: 3 });
+  dog.bone.visible = false; dog.body.rotation.x = 0;
+  Object.assign(billy, { state: 'patrol', path: null, goal: null, wait: 2, look: 0, sinceHeard: 99, phaseT: 0 });
+  Object.assign(drzek, { state: 'patrol', path: null, goal: null, wait: 2, look: 0, sinceSeen: 99, phaseT: 0, tauntCd: 3, voiceT: 4, fall: 0 });
+  drzek.body.rotation.set(0, 0, 0); drzek.body.position.set(0, 0, 0); drzek.tongue.scale.z = .01;
+  Object.assign(mrzek, { state: 'patrol', path: null, goal: null, wait: 2, look: 0, sinceSeen: 99, phaseT: 0, chargeCd: 2, voiceT: 3, fall: 0 });
+  mrzek.body.rotation.set(0, 0, 0); mrzek.body.position.set(0, 0, 0); mrzek.stars.visible = false;
+  for (const e of beasts) {
+    Object.assign(e, { state: 'patrol', path: null, goal: null, wait: 1 + Math.random() * 2, look: 0, sinceSeen: 99, phaseT: 0, cd: 0, rear: 0, voiceT: 2 + Math.random() * 4 });
+    e.jaw.rotation.x = 0; e.body.rotation.set(0, 0, 0); e.body.position.set(0, 0, 0);
+  }
+  for (const b of hall.birds) Object.assign(b, { state: 'patrol', path: null, goal: null, wait: Math.random() * 2, sinceSeen: 99, phaseT: 0 });
+  hall.beams = 3; hall.beamT = 0; hallBeamMesh.strip.visible = hallBeamMesh.pillars.visible = false;
+  openCells.clear(); player.hurtT = 0; player.kick.set(0, 0, 0);
+  player.yaw = cellAt(3, 1) === '#' ? Math.PI : -Math.PI / 2;   // čelem do chodby, ne do plotu
+  $('curse').style.opacity = '0'; $('curseBox').style.display = 'none';
+}
+// všechny obludy najednou; každá má vlastní prostorový zvuk a vlastní trasu hlídky
+function updateHallMonsters(dt) {
+  dt0 = dt;
+  const b0 = billBus, d0 = dogBus;
+  for (const m of hall.cast) {
+    if (actx && !m.bus) {
+      m.panner = actx.createPanner(); m.panner.panningModel = 'HRTF'; m.panner.distanceModel = 'inverse'; m.panner.refDistance = 2; m.panner.rolloffFactor = 1.3;
+      m.bus = actx.createGain(); m.bus.connect(m.panner); m.panner.connect(master);
+    }
+    // zvuky postav jdou do billBus a dogBus: na dobu jejich tahu je přesměrujeme do vlastního zdroje
+    if (m.bus) { billBus = dogBus = m.bus; placePanner(m.panner, m.e.pos); }
+    PATROL = m.e.hallPatrol;
+    m.up(dt);
+    if (m.beast) {
+      const e = m.e;
+      if (e.speed > 0) { e.stepAcc += e.speed * dt; if (e.stepAcc > (e.heavy ? 1.3 : .8)) { e.stepAcc = 0; BEAST_SFX.step(e); } }
+      animateBeast(e, dt);
+    }
+    if (state === 'caught') break;
+  }
+  billBus = b0; dogBus = d0;
+}
+function hallBeam() {
+  if (state !== 'play' || player.hidden) return;
+  if (hall.beams <= 0) { SFX.locked(); showMsg('Paprsky došly. Teď už jen paměť a odvaha.', 2.5); return; }
+  const path = findPath(toCell(player.pos.x), toCell(player.pos.z), ...hallExit.cell);
+  if (!path) return;
+  hall.beams--; hall.beamT = 1.3;
+  const pts = [[player.pos.x, player.pos.z], ...path.map(([c, r]) => [c * CELL, r * CELL]), [hallExit.pos.x, hallExit.pos.z]];
+  const { strip, pillars } = hallBeamMesh, q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3(1, 1, 1);
+  let n = 0, k = 0;
+  for (let i = 0; i < pts.length - 1 && n < 400; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], len = Math.hypot(x1 - x0, z1 - z0);
+    strip.setMatrixAt(n++, tmpM.compose(v.set((x0 + x1) / 2, .06, (z0 + z1) / 2), q.setFromAxisAngle(up, Math.atan2(x1 - x0, z1 - z0)), sc.set(1, 1, len + .3)));
+    // sloup světla v každé zatáčce, ať je směr vidět i přes plot
+    const nx = pts[i + 2];
+    if (nx && k < 200 && Math.abs(Math.atan2(nx[0] - x1, nx[1] - z1) - Math.atan2(x1 - x0, z1 - z0)) > .1) pillars.setMatrixAt(k++, tmpM.compose(v.set(x1, 4.5, z1), q.identity(), sc.set(1, 1, 1)));
+  }
+  pillars.setMatrixAt(k++, tmpM.compose(v.set(hallExit.pos.x, 4.5, hallExit.pos.z), q.identity(), sc.set(2, 1, 2)));
+  strip.count = n; pillars.count = k; strip.instanceMatrix.needsUpdate = pillars.instanceMatrix.needsUpdate = true;
+  strip.visible = pillars.visible = true; hallBeamMesh.mat.opacity = .9;
+  [880, 1320, 1760].forEach((f, i) => sfxTone(master, { freq: f, type: 'triangle', vol: .08, a: .02, dur: .8, delay: i * .07 }));
+  showMsg(hall.beams ? `Paprsek! Zbývá ${hall.beams}×` : 'Poslední paprsek! Zapamatuj si cestu.', 1.8);
+  track('event-halloween-paprsek');
+}
+function updateHall(dt) {
+  if (hall.beamT > 0) {
+    hall.beamT -= dt;
+    hallBeamMesh.mat.opacity = .9 * clamp01(hall.beamT / .3);
+    if (hall.beamT <= 0) hallBeamMesh.strip.visible = hallBeamMesh.pillars.visible = false;
+  }
+  hallExit.glow.intensity = 30 + Math.sin(time * 3) * 6;
+  if (state === 'play' && player.pos.x > (W - 1.4) * CELL) hallWin();
+}
+function hallWin() {
+  state = 'winScreen'; hud(false); setPrompt(''); document.exitPointerLock?.();
+  if (chaseGain) chaseGain.gain.value = 0;
+  $('winTitle').textContent = 'Gratuluju!';
+  $('winText').innerHTML = 'Prošel jsi bludištěm plným oblud a nikdo tě nechytil.<br><br>' +
+    'Bill, Zrzek, pes, Billy, halucinace, Medřich Bedřich, Krnec, Arnošt, Drzek i Mrzek ti od plotu mávají. <em>Šťastný Halloween!</em><br><br>' +
+    `Čas: ${fmtTime(stats.cas)} · paprsek jsi použil ${3 - hall.beams}×.`;
+  $('winNext').textContent = 'KLIKNI A ZKUS NOVÉ BLUDIŠTĚ';
+  showScreen('win'); confetti($('win')); SFX.win(); fanfare(true);
+  setTimeout(() => whisper('Gratuluju!', 'cs-CZ', 1, .9), 900);
+  track('event-halloween-vyhra');
+}
+
+// ===================================================================
 // HRÁČ
 // ===================================================================
 const player = {
@@ -4209,7 +4492,7 @@ function hideIn(w) {
   else front = new THREE.Vector3(w.pos.x, 0, w.pos.z + Math.sign(dz) * CELL);
   if (isSolid(toCell(front.x), toCell(front.z))) front = player.pos.clone();
   const yaw = Math.atan2(-(front.x - w.pos.x), -(front.z - w.pos.z));
-  const seen = CH5 ? [drzek, mrzek].some(e => ['chase', 'taunt', 'windup', 'charge'].includes(e.state) && e.sinceSeen < 1.2)
+  const seen = EV_HALL ? hall.cast.some(m => HALL_HUNT.has(m.e.state) && m.e.pos.distanceTo(player.pos) < 10) : CH5 ? [drzek, mrzek].some(e => ['chase', 'taunt', 'windup', 'charge'].includes(e.state) && e.sinceSeen < 1.2)
     : CH3 ? billy.state === 'chase' && billy.pos.distanceTo(player.pos) < 8
     : CH2 ? zrzek.state === 'curse' && zrzek.sinceSeen < 1.2
     : (bill.state === 'chase' && bill.sinceSeen < 1.2) || (EV_XMAS && billy.state === 'chase' && billy.pos.distanceTo(player.pos) < 8);
@@ -4325,6 +4608,8 @@ function updateInteract() {
       : g.opening ? { label: 'Brána se zvedá…' }
       : { label: '[E] Brána ven', run: () => { SFX.locked(); showMsg('Zamčeno. V zámku je kulatý důlek na medailonek. Potřebuješ obě půlky.', 3); } });
     if (!factory.door.open) consider(factory.door.pos, 3.4, .6, { label: '[E] Ocelové dveře', run: () => { SFX.locked(); showMsg('Ani se nehnou. Tyhle dveře půjdou jen odpálit granátem.', 3); } });
+  } else if (EV_HALL) {
+    // v bludišti se jen schovává do skříní (výše) a hledá východ
   } else if (EV_XMAS) {
     for (const g of xmas.gifts) consider(g.pos, 2.4, .45, { label: `🎁 ${g.desc} · ${g.room.name}` });
     consider(xmasTree.pos, 3.2, .6, { label: '[E] Už vím, kde je bomba! (hádat)', run: () => startGuess('Hádej! Máš jeden pokus.') });
@@ -5228,7 +5513,7 @@ function caught(reason, who = bill, title = 'Bill tě dostal') {
   if (mapOpen) toggleMap();
   SFX.scream();
   if (who === dog) SFX.bite();
-  track(who.track || (who === bill ? 'bill-chytil' : who === billy ? 'billy-chytila' : who === dog ? 'pes-kousl' : who === drzek ? 'drzek-chytil' : who === mrzek ? 'mrzek-chytil' : 'zrzek-otrok'));
+  track(EV_HALL ? 'event-halloween-chycen' : who.track || (who === bill ? 'bill-chytil' : who === billy ? 'billy-chytila' : who === dog ? 'pes-kousl' : who === drzek ? 'drzek-chytil' : who === mrzek ? 'mrzek-chytil' : 'zrzek-otrok'));
   setPrompt('');
 }
 function updateCaught(dt) {
@@ -5291,7 +5576,7 @@ function showScreen(id) {
   for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id); }
 function hud(on) { $('hud').classList.toggle('show', on); }
 // sloty inventáře: [klíč, popisek, má?]
-const SLOTS = EV_XMAS ? [
+const SLOTS = EV_HALL ? [['paprsek', () => `🔦 PAPRSEK ×${hall.beams} [L]`, () => hall.beams > 0]] : EV_XMAS ? [
   ['cas', () => '⏱ ' + fmtTime(xmas.t), () => true], ['indicie', () => `📜 LÍSTEČKY ${xmas.found}/${xmas.clues.length}`, () => xmas.found > 0],
 ] : CH45 ? [] : CH5 ? [
   ['granat', i => `GRANÁTY ×${i.granat}`, i => i.granat > 0], ['medail1', 'MEDAILONEK ½'], ['medail2', 'MEDAILONEK ½'],
@@ -5307,6 +5592,7 @@ const SLOTS = EV_XMAS ? [
 $('inv').innerHTML = SLOTS.map(([k]) => `<div class="slot" id="slot-${k}"></div>`).join('');
 function objective() {
   const i = player.inv;
+  if (EV_HALL) return 'Najdi východ z bludiště (zelený nápis VÝCHOD). Paprsek [L] ti na vteřinu ukáže cestu.';
   if (EV_XMAS) return xmas.found < xmas.clues.length ? 'Najdi Zrzkovy lístečky s indiciemi. Hádat můžeš u stromečku v obýváku.' : 'Máš všechny lístečky! Běž ke stromečku v obýváku a hádej.';
   if (CH45) return `Uteč k továrně! Ještě ${Math.max(0, Math.round((W - 1.5) * CELL - player.pos.x))} m na východ.`;
   if (CH5) {
@@ -5356,7 +5642,18 @@ function updateHUD(dt) {
   $('staminaFill').style.background = player.exhausted ? '#7a3020' : '#b8ad90';
   const ef = $('eyeFill'), et = $('eyeText');
   const eye = (t, w, c) => { et.textContent = t; ef.style.width = w + '%'; ef.style.background = c; };
-  if (CH5) {
+  if (EV_HALL) {
+    const near = hall.cast.filter(m => HALL_HUNT.has(m.e.state)).sort((a, b) => distP(a.e) - distP(b.e))[0];
+    if (player.hidden) eye('SKRYTÝ', 0, '#d8b040');
+    else if (near?.e === zrzek) eye('👁 ZRZEK TĚ PROKLÍNÁ', 100, '#b040ff');
+    else if (near) eye(`☠ ${near.name} TĚ ${near.e === billy ? 'SLYŠÍ' : 'HONÍ'}`, 100, '#d01010');
+    else if (hall.cast.some(m => m.e.state === 'investigate' || m.e.state === 'listen')) eye('👂 Něco tě zaslechlo', 50, '#d8b040');
+    else eye('🎃', 0, '#d8b040');
+    $('curseBox').style.display = player.curse > .01 ? 'block' : 'none';
+    $('curseFill').style.width = (player.curse * 100).toFixed(0) + '%';
+    $('curseHint').style.visibility = player.curse > .1 ? 'visible' : 'hidden';
+    $('curse').style.opacity = String(Math.min(1, player.curse * 1.1));
+  } else if (CH5) {
     const burning = items.some(it => it.fuse !== undefined && Math.hypot(it.mesh.position.x - player.pos.x, it.mesh.position.z - player.pos.z) < BLAST_R_PLAYER + 1.5);
     const d = drzek, m = mrzek;
     if (burning) eye('💣 UTEČ OD GRANÁTU!', 100, '#ff6010');
@@ -5410,6 +5707,8 @@ function updateHUD(dt) {
   else if (bill.state === 'limca') { et.textContent = '👁 Bill pije limču'; ef.style.width = '0%'; }
   else { et.textContent = '👁'; ef.style.width = (bill.awareness * 100).toFixed(0) + '%'; ef.style.background = '#d8b040'; }
   if (EV_XMAS) $('slot-cas').classList.toggle('low', xmas.t < 30);
+  if (DEBUG && EV_HALL) $('debug').textContent = hall.cast.map(m => `${m.name}: ${m.e.state} ${distP(m.e).toFixed(0)} m`).join('\n') + `\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
+  else
   if (DEBUG && EV_XMAS) $('debug').textContent = `bill: ${bill.state}\nbilly: ${billy.state}\nčas: ${xmas.t.toFixed(1)}\nbomba: ${xmas.bomb?.desc}, ${xmas.bomb?.room.name}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
   else if (DEBUG && CH45) $('debug').textContent = beasts.map(e => `${e.name}: ${e.state}`).join('\n') + `\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)} / ${W}`;
   else if (DEBUG && CH5) $('debug').textContent = `drzek: ${drzek.state}\nmrzek: ${mrzek.state}\ngranáty: ${player.inv.granat}\ndveře: ${factory.door.open ? 'odpálené' : 'zavřené'}  brána: ${factory.gate.open.toFixed(2)}\ngod: ${godMode}\npozice: ${toCell(player.pos.x)},${toCell(player.pos.z)}`;
@@ -5465,6 +5764,11 @@ function updateAtmosphere(dt) {
     for (const e of [drzek, mrzek]) if (enemyAlive(e) && e.state !== 'sleep') d = Math.min(d, Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z));
     chase = playing && (['chase', 'taunt', 'retreat'].includes(drzek.state) || ['chase', 'windup', 'charge'].includes(mrzek.state));
   } else if (CH4) { d = fly.nearest ?? 99; chase = false; }
+  else if (EV_HALL) {
+    d = Math.min(...hall.cast.map(m => distP(m.e)));
+    chase = playing && hall.cast.some(m => HALL_HUNT.has(m.e.state));
+    curseGain.gain.setTargetAtTime(playing ? player.curse * .5 : 0, actx.currentTime, .15);
+  }
   else if (CH45) {
     d = Math.min(...beasts.map(distP));
     chase = playing && beasts.some(e => !['patrol', 'investigate', 'stunned', 'recover'].includes(e.state));
@@ -5568,6 +5872,7 @@ function newRun() {
     for (const half of GRENADE_SPOTS) [...half].sort(() => Math.random() - .5).slice(0, 3).forEach(sp => spawnItem('granat', ...sp));
   } else if (CH4 || CH45) { /* v letu ani v lese se nic nesbírá */ }
   else if (EV_XMAS) newRunXmas();
+  else if (EV_HALL) { /* v bludišti se nic nesbírá */ }
   else if (CH3) {
     ['drevo', 'platno', 'drzadlo', 'plechovka', 'plechovka', 'plechovka', 'plechovka'].forEach((t, i) => spawnItem(t, ...spots[i]));
     newRunCh3();
@@ -5595,6 +5900,7 @@ function newRun() {
   if (CH4) newRunCh4();
   if (CH5) newRunCh5();
   if (CH45) newRunCh45();
+  if (EV_HALL) newRunHall();
   ghostReset();
 }
 function newRunCh5() {
@@ -5777,6 +6083,24 @@ if (EV_XMAS) {
     'Hádáš jen <em>jednou</em>. Špatný dárek a… BUM.';
   $('intro').querySelector('.blink').textContent = 'KLIKNI A HLEDEJ';
 }
+if (EV_HALL) {
+  document.title = 'Mrtvolný Bill: Halloween';
+  titleChapter('Bludiště příšer', '#ff8a20');
+  $('title').querySelector('.chno').textContent = '🎃 Halloweenský event';
+  $('title').querySelector('.sub').innerHTML = 'Bludiště z živého plotu. Na druhém konci je východ. A mezi tím všechny obludy.';
+  $('title').querySelector('.controls').innerHTML =
+    '<b>WASD</b> pohyb · <b>myš</b> rozhlížení · <b>Shift</b> běh · <b>C</b> plížení<br>' +
+    '<b>L</b> paprsek ukáže cestu (3×) · <b>E</b> schovat se do skříně · <b>Mezerník</b> bránit se kletbě<br>' +
+    '<b>F</b> baterka · <b>Esc</b> pauza · Hraj se sluchátky.';
+  $('intro').querySelector('.story').innerHTML =
+    'Je Halloween a za Billovou vilou vyrostlo <em>bludiště ze živého plotu</em>. Každou noc je jiné. Na druhém konci svítí zelený nápis <em>VÝCHOD</em>.<br><br>' +
+    'Jenže v bludišti straší <em>všechny obludy</em>, které znáš. <em>Bill</em> vidí drahokamem, <em>Billy</em> slyší každý krok, <em>pes</em> tě ucítí zblízka, ' +
+    '<em>Zrzek</em> proklíná (mačkej <em>mezerník</em>), <em>halucinace</em> létají, <em>Medřich Bedřich</em>, <em>Krnec</em> a <em>Arnošt</em> přišli z lesa, <em>Drzek</em> dělá ksichty a <em>Mrzek</em> se rozbíhá jako býk.<br><br>' +
+    'Máš <em>paprsek</em> (<em>L</em>): třikrát za hru ti na jednu vteřinu ukáže, kudy vede cesta. Ve slepých uličkách jsou <em>skříně</em>.<br><br>' +
+    'Když tě obluda chytí, začínáš znovu v novém bludišti.';
+  $('intro').querySelector('.blink').textContent = 'KLIKNI A VSTUP DO BLUDIŠTĚ';
+  $('lose').querySelector('.blink').textContent = 'KLIKNI A ZKUS NOVÉ BLUDIŠTĚ';
+}
 if (EVENT) $('lbTop').style.display = 'none';
 // ===================================================================
 // TUTORIÁL: slideshow mechanik kapitoly, provází vyléčený Bill.
@@ -5803,7 +6127,17 @@ const startPos = () => V(PLAYER_START[0] * CELL, 0, PLAYER_START[1] * CELL);
 const actorAt = a => a.pos.clone().setY(1.3);
 
 // slide: { title, text, keys, fp (pohled hráče) | at() (cíl kamery), dist, h, setup(), anim(dt, t) }
-const TUT_SLIDES = EV_XMAS ? [
+const TUT_SLIDES = EV_HALL ? [
+  { title: 'Bludiště', keys: ['WASD', 'Shift běh', 'C plížení'], fp: true,
+    text: 'I… C… U. Tohle bludiště ze živého plotu je každou noc jiné. Na druhém konci, vpravo dole, svítí zelený nápis VÝCHOD. Tam musíš dojít.' },
+  { title: 'Paprsek', keys: ['L paprsek'], at: () => hallExit.pos.clone(), dist: 5, h: 2.4,
+    text: 'Třikrát za hru zmáčkni L. Na jednu vteřinu se po zemi rozsvítí paprsek až k východu a v zatáčkách vyletí sloupy světla nad plot. Dobře si ho zapamatuj!' },
+  { title: 'Obludy', keys: ['Mezerník proti kletbě'], at: () => actorAt(bill).setY(1.7), dist: 3, h: 1.7,
+    setup() { bill.state = 'chase'; setGemColor(GEM_COLORS.chase); }, anim(dt) { faceCam(bill); animateBill(dt); },
+    text: 'Straší tu všichni, i já. Každý je jako ve své kapitole: já vidím drahokamem, Billy slyší, pes čmuchá, Zrzek proklíná (mačkej mezerník), halucinace létají, zvířata z lesa číhají, Drzek dělá ksichty a Mrzek se rozbíhá.' },
+  { title: 'Skříně', keys: ['E schovat se'], at: () => nearest(wardrobes, startPos())?.pos.clone() || startPos(), dist: 3, h: 1.8,
+    text: 'Ve slepých uličkách stojí skříně. Schovej se, jen tě nesmí nikdo vidět, jak do ní lezeš. Když tě obluda chytí, začínáš znovu v novém bludišti.' },
+] : EV_XMAS ? [
   { title: 'Dárek s bombou', keys: [], at: () => xmasTree.pos.clone().setY(.9), dist: 3.4, h: 1.7,
     text: 'Ve vile je 15 dárků a v jednom je Zrzkova bomba. Dárky se liší barvou papíru, mašlí, velikostí a místností, kde leží. Když se na dárek podíváš, dole uvidíš, jaký je.' },
   { title: 'Zrzkovy lístečky', keys: ['E číst'], at: () => notes[0]?.pos.clone().setY(.2) || startPos(), dist: 1.8, h: 1.5,
@@ -6320,6 +6654,7 @@ $('intro').addEventListener('click', () => {
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
   if (CH5) return startFallIn();
   if (EV_XMAS) return showMsg('Najdi Zrzkovy lístečky! Máš 3 minuty.', 3);
+  if (EV_HALL) return showMsg('Najdi východ! Paprsek: klávesa L.', 3);
   showMsg(byCh('Najdi šumák, limču a tatarku.', 'Najdi dvě půlky klíče, lepidlo a kosti.', 'Potichu. Najdi dřevo, plátno a držadlo.', 'Uhýbej halucinacím!', undefined, 'Utíkej k továrně! Na východě svítí komín.'), 3);
 });
 $('pause').addEventListener('click', () => lock());
@@ -6344,7 +6679,16 @@ $('win').addEventListener('click', () => {
   state = 'leaving'; showScreen(null); setFade(1);
   setTimeout(() => { location.href = chapterUrl(next); }, 300);   // ať stihne odejít měření
 });
+// Halloween: nové bludiště = znovu načíst stránku; úvod se pak ukáže hned, bez titulní obrazovky
+function hallAgain() {
+  trackOnce('event-halloween-nova-hra', 'event-halloween-nova-hra');
+  ssSet('mb:hall-znovu', '1');
+  state = 'leaving'; showScreen(null); setFade(1);
+  setTimeout(() => location.reload(), 300);
+}
+if (EV_HALL && ssGet('mb:hall-znovu')) { ssSet('mb:hall-znovu', null); state = 'intro'; showScreen('intro'); }
 function restart() {
+  if (EV_HALL) return hallAgain();
   const ev = EVENT ? `event-${EVENT}-nova-hra` : byCh('nova-hra', 'kap2-nova-hra', 'kap3-nova-hra', 'kap4-nova-hra', 'kap5-nova-hra', 'kap45-nova-hra');
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
@@ -6384,7 +6728,8 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyF' && state === 'play' && !player.hidden && !CH4) { player.flash = !player.flash; flashlight.visible = player.flash; sfxNoise(master, { freq: 2000, q: 4, vol: .1, dur: .05 }); if (player.flash) ghostPoke(.25, 'blikani'); }
   if (DEBUG && e.code === 'KeyB' && GHOST && state === 'play') { ghostEnd(); ghost.prefer = GHOST_DEBUG[ghost.debugI++ % GHOST_DEBUG.length]; ghost.next = 0; ghost.since = 99; showMsg('Duch: ' + ghost.prefer, 1.5); }   // další lekačka
   if (e.code === 'Space' && !e.repeat) skipCutscene();
-  if (CH2 && e.code === 'Space' && !e.repeat) resistCurse();
+  if ((CH2 || EV_HALL) && e.code === 'Space' && !e.repeat) resistCurse();
+  if (EV_HALL && e.code === 'KeyL' && !e.repeat) hallBeam();
   if (CH2 && e.code === 'KeyM' && state === 'play') toggleMap();
   if (CH2 && e.code === 'KeyN' && state === 'play') toggleNightmare();
   if (DEBUG && e.code === 'KeyL' && !EVENT) location.href = chapterUrl(CHAPTER % CHAPTERS + 1);   // další kapitola (v Halloweenu je L paprsek)
@@ -6396,6 +6741,7 @@ addEventListener('keydown', e => {
   }
   if (DEBUG && e.code === 'KeyO') {
     if (EV_XMAS) for (const n of xmas.clues) xmasFound(n);
+    else if (EV_HALL) hall.beams = 3;
     else if (CH5) player.inv.granat += 3;
     else if (CH4) player.inv.health = 1;
     else if (CH3) Object.assign(player.inv, { drevo: true, platno: true, drzadlo: true, plechovka: player.inv.plechovka + 3 });
@@ -6439,6 +6785,8 @@ function debugScene(name) {
     $('score').innerHTML = '<div class="sbox bad"><div class="stitle">KAPITOLA 1 · ŽEBŘÍČEK</div><div class="sbad">Sprostá slova sem nepatří.<br>Tvůj výsledek byl smazán.</div><div class="snote">Zkus to znovu a slušně.</div></div>';
     penaltyBanner(1840);
   }
+  else if (EV_HALL && name === 'vyhra') hallWin();
+  else if (EV_HALL && name === 'prohra') caught('Přišel jsi mu moc blízko.');
   else if (EV_XMAS && name === 'vyhra') { startGuess('Debug'); openGift(xmas.gifts.indexOf(xmas.bomb)); }
   else if (EV_XMAS && name === 'prohra') { startGuess('Debug'); openGift(xmas.gifts.findIndex(g => g !== xmas.bomb)); }
   else if (name === 'vyhra') { if (CH5) return showCredits(); if (CHAPTER === 1) giveCure(); state = 'winScreen'; hud(false); showScreen('win'); }
@@ -6480,6 +6828,7 @@ if (DEBUG) {
 // debug: rovnou splnit cíl kapitoly (spustí závěrečnou cutscénu)
 function debugFinish() {
   if (EV_XMAS) return startGuess('Debug: hádej.');
+  if (EV_HALL) return hallWin();
   if (CH5) {
     // oba padouši poražení, medailonek celý, brána otevřená, hráč u ní
     for (const e of [drzek, mrzek]) { e.state = 'dead'; e.fall = 1; }
@@ -6509,7 +6858,9 @@ newRun();
 // pohled na titulní obrazovce
 player.pos.set(byCh(15, 22, 17, undefined, 13, 6) * CELL, 0, byCh(13, 12, 5, undefined, 14, PLAYER_START[1]) * CELL);
 player.yaw = CH45 ? -Math.PI / 2 : 0;
+if (EV_HALL) { player.pos.set(PLAYER_START[0] * CELL, 0, PLAYER_START[1] * CELL); player.yaw = -Math.PI / 2; }
 function updateEnemies(dt) {
+  if (EV_HALL) return updateHallMonsters(dt);
   if (CH45) return updateBeasts(dt);
   if (CH5) { updateDrzek(dt); if (state !== 'caught' && state !== 'cutscene') updateMrzek(dt); return; }
   if (CH4) return;
@@ -6534,7 +6885,7 @@ function loop(now) {
   else if (state === 'play' || state === 'note') {
     updatePlayer(dt); updateItems(dt); updateMixer(dt); updateCh2World(dt); updateCh3World(dt); updateFactoryWorld(dt);
     if (state === 'play' || state === 'note') updateEnemies(dt);
-    if (CH2) updateCurse(dt);
+    if (CH2 || EV_HALL) updateCurse(dt);
     if (state === 'play' || state === 'note') { updateInteract(); checkSoftlock(dt); }
     // brána je otevřená a hráč do ní vešel: útěk
     if (CH5 && state === 'play' && factory.gate.open >= 1 && player.pos.x > (W - 1.6) * CELL) startEscape();
@@ -6554,11 +6905,12 @@ function loop(now) {
   if (CH5) updateBoom(dt);
   if (CH45) updateForestWorld(dt);
   if (EV_XMAS) updateXmas(dt);
+  if (EV_HALL) updateHall(dt);
   if (GHOST) updateGhost(dt);
   updateAtmosphere(dt); updateHUD(dt); drawGrain(); drawMap();
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
-window.__game = { beasts, fly, scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, drzek, mrzek, factory, explode, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene, xmas, makeClues, newRun };
+window.__game = { beasts, fly, scene, camera, hemi, flashlight, bill, zrzek, dog, billy, attic, drzek, mrzek, factory, explode, player, get items() { return items; }, mixer: () => mixer, get state() { return state; }, get cut() { return cut; }, debugFinish, skipCutscene, xmas, makeClues, newRun, hall };
 </script>
 </body>

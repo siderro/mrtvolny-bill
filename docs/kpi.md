@@ -168,6 +168,18 @@ Od 23. 12. 2026. Event se nepočítá do žebříčku ani do proher kapitoly 1.
 | `event-vanoce-nova-hra` | nová hra po výhře nebo prohře | 1× za relaci |
 | `tutorial-event-vanoce`, `tutorial-event-vanoce-konec` | otevření a dokončení tutoriálu eventu | 1× za relaci |
 
+## Halloweenský event (Bludiště příšer, `?event=halloween`, jen v říjnu)
+Od 23. 12. 2026 (poprvé naostro v říjnu 2027). Do žebříčku ani proher kapitoly 1 se nepočítá.
+
+| Událost (path) | Kdy se odešle | Četnost |
+|---|---|---|
+| `event-halloween-start` | klik „Vstup do bludiště“ | 1× za relaci |
+| `event-halloween-paprsek` | použití paprsku (L) | při každém použití |
+| `event-halloween-chycen` | obluda hráče chytila | při každé prohře |
+| `event-halloween-vyhra` | hráč došel k východu | při každé výhře |
+| `event-halloween-nova-hra` | nové bludiště po výhře nebo prohře | 1× za relaci |
+| `tutorial-event-halloween`, `tutorial-event-halloween-konec` | otevření a dokončení tutoriálu eventu | 1× za relaci |
+
 ## Žebříček (všechny kapitoly)
 Body a jména jsou v D1 žebříčku (`leaderboard/`), sem jde jen to, že se něco stalo.
 
