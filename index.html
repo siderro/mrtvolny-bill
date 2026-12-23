@@ -6649,6 +6649,7 @@ $('title').addEventListener('click', () => {
   showScreen('intro'); state = 'intro';
 });
 $('intro').addEventListener('click', () => {
+  initAudio();   // po novém bludišti se úvod ukáže bez titulní obrazovky, zvuk se zapne až tady
   const ev = EVENT ? `event-${EVENT}-start` : byCh('hra-start', 'kap2-start', 'kap3-start', 'kap4-start', 'kap5-start', 'kap45-start');
   trackOnce(ev, ev);
   newRun(); state = 'play'; showScreen(null); hud(true); lock();
